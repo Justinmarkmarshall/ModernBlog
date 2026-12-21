@@ -68,6 +68,7 @@ export default defineConfig({
         ASPNETCORE_ENVIRONMENT: 'Development',
         ASPNETCORE_URLS: DEV_API,
         Database__MigrateOnStartup: 'true',
+        Development__EnableCurrentUser: 'true',
         Development__UserId: 'e2e-user',
       },
     },
@@ -83,7 +84,9 @@ export default defineConfig({
         ASPNETCORE_ENVIRONMENT: 'Production',
         ASPNETCORE_URLS: PROD_API,
         Database__MigrateOnStartup: 'false',
-        // Deliberately set: it must be ignored outside Development.
+        // Deliberately set: both must be ignored outside Development.
+        Development__EnableCurrentUser: 'true',
+        Development__EnableOpenApi: 'true',
         Development__UserId: 'e2e-user',
       },
     },

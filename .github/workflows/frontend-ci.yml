@@ -3,19 +3,16 @@ name: Frontend and API contract CI
 # Separate from the deploy workflow (build-push-fixed.yml), which is unchanged.
 on:
   pull_request:
-    paths:
-      - 'src/ModernBlog.Frontend/**'
-      - 'src/ModernBlog.Api/**'
-      - 'src/ModernBlog.Core/**'
-      - 'tests/**'
-      - '.github/workflows/frontend-ci.yml'
   push:
     branches: [master]
     paths:
       - 'src/ModernBlog.Frontend/**'
       - 'src/ModernBlog.Api/**'
       - 'src/ModernBlog.Core/**'
+      - 'src/ModernBlog.Web/**'
       - 'tests/**'
+      - 'ModernBlog.slnx'
+      - '.github/workflows/frontend-ci.yml'
 
 permissions:
   contents: read
@@ -39,6 +36,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      - name: .NET tests (including backend OpenAPI contract)
+        working-directory: .
+        run: dotnet test ModernBlog.slnx --nologo
 
       - run: npm ci
 

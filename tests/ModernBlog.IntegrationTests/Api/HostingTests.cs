@@ -62,7 +62,8 @@ public sealed class HostingTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Development_WithConfiguredUser_AllowsAuthoringWithoutAnyClientSuppliedIdentity()
     {
-        await using var dev = ApiFactory.Create("Development", useRealCurrentUser: true, developmentUserId: "dev-user");
+        await using var dev = ApiFactory.Create("Development", useRealCurrentUser: true, developmentUserId: "dev-user",
+            enableCurrentUser: true);
         var client = dev.CreateClient();
 
         var created = await client.PostAsJsonAsync("/api/posts", new { title = "t", slug = $"dev-{Guid.NewGuid():N}", markdown = "m" });
@@ -74,11 +75,59 @@ public sealed class HostingTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Development_WithoutConfiguredUser_StillFailsClosed()
     {
-        await using var dev = ApiFactory.Create("Development", useRealCurrentUser: true);
+        await using var dev = ApiFactory.Create("Development", useRealCurrentUser: true, enableCurrentUser: true);
 
         var response = await dev.CreateClient().GetAsync("/api/drafts");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Development", null)]
+    [InlineData("Development", false)]
+    [InlineData("Staging", true)]
+    public async Task ConfiguredUser_WithoutDevelopmentAndOptIn_CannotAccessDraftsOrAuthor(string environment, bool? enabled)
+    {
+        await using var app = ApiFactory.Create(environment, useRealCurrentUser: true, developmentUserId: "dev-user",
+            enableCurrentUser: enabled);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlogDbContext>();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO posts (Id, Title, Slug, Markdown, AuthorId, Status, CreatedAtUtc, UpdatedAtUtc, PublishedAtUtc)
+                VALUES ({Guid.NewGuid().ToString().ToUpperInvariant()}, 'Draft', 'private-draft', 'secret', 'dev-user', 0,
+                    '2026-01-01 10:00:00+00:00', '2026-01-01 10:00:00+00:00', NULL)
+                """);
+        }
+
+        var client = app.CreateClient();
+        foreach (var row in FailClosedOutsideDevelopmentTests.AuthoringRequests)
+        {
+            using var request = new HttpRequestMessage(new HttpMethod((string)row[0]), (string)row[1])
+            {
+                Content = JsonContent.Create(new { title = "t", slug = "s", markdown = "m" })
+            };
+            request.Headers.Add(ApiFactory.UserHeader, "dev-user");
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(request)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/posts/private-draft")).StatusCode);
+        var me = await client.GetFromJsonAsync<JsonElement>("/api/me");
+        Assert.False(me.GetProperty("isAuthenticated").GetBoolean());
+        Assert.False(me.GetProperty("canAuthor").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("Development", null, HttpStatusCode.NotFound)]
+    [InlineData("Development", false, HttpStatusCode.NotFound)]
+    [InlineData("Development", true, HttpStatusCode.OK)]
+    [InlineData("Staging", true, HttpStatusCode.NotFound)]
+    [InlineData("Production", true, HttpStatusCode.NotFound)]
+    public async Task OpenApiDocument_RequiresDevelopmentAndOptIn(string environment, bool? enabled, HttpStatusCode expected)
+    {
+        await using var app = ApiFactory.Create(environment, enableOpenApi: enabled);
+
+        Assert.Equal(expected, (await app.CreateClient().GetAsync("/openapi/v1.json")).StatusCode);
     }
 }
 
@@ -86,7 +135,8 @@ public sealed class HostingTests(ApiFactory factory) : IClassFixture<ApiFactory>
 public sealed class FailClosedOutsideDevelopmentTests : IAsyncLifetime
 {
     // Even a configured Development:UserId must be ignored when the environment is not Development.
-    private readonly ApiFactory _factory = ApiFactory.Create("Production", useRealCurrentUser: true, developmentUserId: "dev-user");
+    private readonly ApiFactory _factory = ApiFactory.Create("Production", useRealCurrentUser: true, developmentUserId: "dev-user",
+        enableCurrentUser: true, enableOpenApi: true);
     private readonly string _publishedSlug = $"public-{Guid.NewGuid():N}";
     private readonly string _draftSlug = $"draft-{Guid.NewGuid():N}";
 

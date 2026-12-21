@@ -16,7 +16,8 @@ cd src/ModernBlog.Frontend; npm install; npm run dev        # http://localhost:5
 ```
 
 Vite proxies `/api` to the API (`API_PROXY_TARGET`, default `http://localhost:5280`), so there is no CORS to configure in development.
-In Development the API's launch profile supplies a stand-in identity (`Development__UserId`), which is what unlocks the authoring UI.
+The local API launch profile explicitly enables a Development-only stand-in identity (`Development__EnableCurrentUser=true`
+and `Development__UserId`), which unlocks the authoring UI. Without the opt-in or outside Development, authoring is disabled.
 
 ## Scripts
 

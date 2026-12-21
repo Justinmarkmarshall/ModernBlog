@@ -24,23 +24,28 @@ public sealed class ApiFactory : WebApplicationFactory<ModernBlogApi::Program>
     private readonly string _environment;
     private readonly bool _useRealCurrentUser;
     private readonly string? _developmentUserId;
+    private readonly bool? _enableCurrentUser;
+    private readonly bool? _enableOpenApi;
 
     // xunit requires a class fixture to have exactly one public (parameterless) constructor.
-    public ApiFactory() : this("Development", false, null)
+    public ApiFactory() : this("Development", false, null, null, true)
     {
     }
 
-    private ApiFactory(string environment, bool useRealCurrentUser, string? developmentUserId)
+    private ApiFactory(string environment, bool useRealCurrentUser, string? developmentUserId, bool? enableCurrentUser, bool? enableOpenApi)
     {
         _environment = environment;
         _useRealCurrentUser = useRealCurrentUser;
         _developmentUserId = developmentUserId;
+        _enableCurrentUser = enableCurrentUser;
+        _enableOpenApi = enableOpenApi;
     }
 
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"modernblog-api-{Guid.NewGuid():N}.db");
 
-    public static ApiFactory Create(string environment, bool useRealCurrentUser = false, string? developmentUserId = null) =>
-        new(environment, useRealCurrentUser, developmentUserId);
+    public static ApiFactory Create(string environment, bool useRealCurrentUser = false, string? developmentUserId = null,
+        bool? enableCurrentUser = null, bool? enableOpenApi = true) =>
+        new(environment, useRealCurrentUser, developmentUserId, enableCurrentUser, enableOpenApi);
 
     public string ConnectionString => $"Data Source={_databasePath}";
 
@@ -56,13 +61,11 @@ public sealed class ApiFactory : WebApplicationFactory<ModernBlogApi::Program>
             {
                 ["ConnectionStrings:DefaultConnection"] = ConnectionString,
                 ["Database:MigrateOnStartup"] = "true",
-                ["Logging:LogLevel:Default"] = "Warning"
+                ["Logging:LogLevel:Default"] = "Warning",
+                ["Development:UserId"] = _developmentUserId,
+                ["Development:EnableCurrentUser"] = _enableCurrentUser?.ToString(),
+                ["Development:EnableOpenApi"] = _enableOpenApi?.ToString()
             };
-
-            if (_developmentUserId is not null)
-            {
-                settings["Development:UserId"] = _developmentUserId;
-            }
 
             configuration.AddInMemoryCollection(settings);
 

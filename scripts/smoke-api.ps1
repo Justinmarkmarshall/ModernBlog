@@ -55,6 +55,7 @@ try {
     $env:ASPNETCORE_URLS = $base
     $env:ConnectionStrings__DefaultConnection = "Data Source=$dbPath"
     $env:Database__MigrateOnStartup = 'true'
+    $env:Development__EnableCurrentUser = 'true'
     $env:Development__UserId = 'smoke-user'
     $env:Logging__Console__FormatterName = 'simple'
 
@@ -81,7 +82,7 @@ try {
     $post = Call GET "/api/posts/$slug"
     Check 'published post is public' ($post.Status -eq 200)
     $html = ($post.Body | ConvertFrom-Json).html
-    Check 'html is sanitised' (($html -match '<h1>') -and ($html -notmatch '<script'))
+    Check 'html is sanitised' (($html -match '<h1(?:\s[^>]*)?>Hi</h1>') -and ($html -notmatch '<script'))
     Check 'DELETE -> 204' ((Call DELETE "/api/posts/$slug").Status -eq 204)
     Check 'deleted post -> 404' ((Call GET "/api/posts/$slug").Status -eq 404)
 }

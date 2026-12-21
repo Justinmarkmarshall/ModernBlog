@@ -34,9 +34,10 @@ dotnet run --project src/ModernBlog.Api --launch-profile http   # http://localho
 ```
 
 The `http` launch profile uses the API's **own** database (`src/ModernBlog.Api/Data/api-dev.db`, git-ignored),
-applies migrations on startup and sets `Development:UserId` (see [Authentication](#authentication-not-yet-implemented)). It deliberately does
+applies migrations on startup, opts into the development identity and OpenAPI, and sets `Development:UserId`
+(see [Authentication](#authentication-not-yet-implemented)). It deliberately does
 not touch the Web app's `app.db`; to share data on purpose, set `ConnectionStrings__DefaultConnection` yourself.
-In Development, the OpenAPI document is served at `/openapi/v1.json`.
+With the Development environment and `Development:EnableOpenApi=true`, the OpenAPI document is served at `/openapi/v1.json`.
 
 | Method | Route | Auth | Description |
 |---|---|---|---|
@@ -71,10 +72,15 @@ Conventions:
 Authentication is **not implemented yet**. Identity is resolved through the scoped `ICurrentUser` abstraction
 (`src/ModernBlog.Api/Infrastructure/CurrentUser.cs`), whose `UserId` is the internal id stored in `Post.AuthorId`:
 
-- **Development**: `DevelopmentCurrentUser` acts as the user in configuration `Development:UserId`. Set it to the Identity
-  user id of an existing author (e.g. `dotnet user-secrets` or `Development__UserId`) to manage their posts.
-- **Every other environment**: `AnonymousCurrentUser`. Authoring endpoints (`[RequireCurrentUser]`) return `401`
+- **Development, explicitly opted in**: `Development:EnableCurrentUser=true` enables `DevelopmentCurrentUser`,
+  which acts as the configured `Development:UserId`. Set it to an existing author's Identity user id
+  (e.g. `dotnet user-secrets` or `Development__UserId`) to manage their posts.
+- **Without that opt-in or outside Development**: `AnonymousCurrentUser`. Authoring endpoints (`[RequireCurrentUser]`) return `401`
   and drafts are never returned: the API **fails closed**. Only reading published posts works.
+
+The checked-in local launch and VS Code profiles deliberately opt in. Do not use them in deployed environments.
+The existing Blazor Helm chart sets `ASPNETCORE_ENVIRONMENT=Development`; do not reuse that setting for an API deployment.
+The opt-ins reduce accidental exposure but are not authentication, and a Development environment is not production-safe.
 
 The client never states who it is (no `authorId` in any request). A later phase will add a JWT-bearer implementation that
 maps the token's issuer/subject to the internal user id; controllers and `PostService` will not change.
@@ -85,6 +91,8 @@ maps the token's issuer/subject to the internal user id; controllers and `PostSe
 |---|---|---|
 | `ConnectionStrings:DefaultConnection` | `Data Source=Data/app.db` | Relative to the working directory. Point it at the Web app's SQLite file to share data. |
 | `Database:MigrateOnStartup` | `false` | Applies `BlogDbContext` migrations on start. Off by default so the API does not race the Web app for the migration lock; enabled by the dev launch profile and in tests. |
+| `Development:EnableCurrentUser` | `false` | Explicitly enables the stand-in identity, only in Development. |
+| `Development:EnableOpenApi` | `false` | Exposes OpenAPI, only in Development. |
 | `Development:UserId` | unset | Development only; see above. |
 
 ## Tests
@@ -132,6 +140,10 @@ Regenerate after an intentional change: `UPDATE_OPENAPI_SNAPSHOT=1` with that te
 - **Dependency hygiene.** `dotnet list package --vulnerable --include-transitive` is clean. ASP.NET Core/EF packages are on 10.0.16
   (fixes GHSA-47j5-f64q-w7xc), the native SQLite engine is pinned to `SQLitePCLRaw.lib.e_sqlite3` 2.1.14 (CVE-2025-6965; a test asserts
   SQLite >= 3.50.2), and `Microsoft.OpenApi` comes in at the patched 2.13.0. The Docker/CI runtime must also be 10.0.16 or later.
+- **Blazor passkey limit.** Phase 1 reduced the maximum passkeys per account from 100 to 10, following
+  [Microsoft's security advisory](https://github.com/advisories/GHSA-47j5-f64q-w7xc). This
+  affects the existing Blazor app in production: accounts at or above the limit cannot add another passkey until below it;
+  existing passkeys are not deleted.
 - **SQLite limits.** One writer, a single replica, and migrations on startup by whichever app starts first.
   `DateTimeOffset` ordering is done in memory. The list endpoint has no paging.
 - **Serving the React app is not set up.** In development Vite proxies `/api` (same origin, no CORS). A deployment needs the SPA and API

@@ -14,7 +14,7 @@ public interface ICurrentUser
 
 /// <summary>
 /// Development-only stand-in: every request acts as the user configured in
-/// <c>Development:UserId</c>. Registered only when the environment is Development.
+/// <c>Development:UserId</c>. Registered only in Development with an explicit opt-in.
 /// </summary>
 public sealed class DevelopmentCurrentUser(IConfiguration configuration) : ICurrentUser
 {
@@ -26,7 +26,7 @@ public sealed class DevelopmentCurrentUser(IConfiguration configuration) : ICurr
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
-/// <summary>Used outside Development: nobody is authenticated, so authoring access fails closed.</summary>
+/// <summary>Used unless the development identity is enabled: nobody is authenticated.</summary>
 public sealed class AnonymousCurrentUser : ICurrentUser
 {
     public bool IsAuthenticated => false;

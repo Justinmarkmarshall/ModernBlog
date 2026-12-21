@@ -15,15 +15,15 @@ builder.Services.AddDbContext<BlogDbContext>((services, options) =>
 builder.Services.AddSingleton<IMarkdownRenderer, MarkdownRenderer>();
 builder.Services.AddScoped<PostService>();
 
-// Until real authentication exists, only Development gets a user; everywhere else fails closed.
-if (builder.Environment.IsDevelopment())
+// Evaluate the final host configuration when resolving the scoped identity.
+builder.Services.AddScoped<ICurrentUser>(services =>
 {
-    builder.Services.AddScoped<ICurrentUser, DevelopmentCurrentUser>();
-}
-else
-{
-    builder.Services.AddScoped<ICurrentUser, AnonymousCurrentUser>();
-}
+    var configuration = services.GetRequiredService<IConfiguration>();
+    return services.GetRequiredService<IHostEnvironment>().IsDevelopment()
+        && configuration.GetValue<bool>("Development:EnableCurrentUser")
+        ? new DevelopmentCurrentUser(configuration)
+        : new AnonymousCurrentUser();
+});
 
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -49,16 +49,21 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     MigrateDatabase(app);
 }
 
-if (app.Environment.IsDevelopment()
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Development:EnableCurrentUser")
     && string.IsNullOrWhiteSpace(app.Configuration["Development:UserId"]))
 {
     app.Logger.LogWarning("Development:UserId is not set; authoring endpoints will return 401 until it is configured.");
+}
+else if (app.Environment.IsDevelopment() && !app.Configuration.GetValue<bool>("Development:EnableCurrentUser")
+    && !string.IsNullOrWhiteSpace(app.Configuration["Development:UserId"]))
+{
+    app.Logger.LogWarning("Development:UserId is configured, but Development:EnableCurrentUser is not enabled; authoring endpoints will return 401.");
 }
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Development:EnableOpenApi"))
 {
     app.MapOpenApi();
 }
