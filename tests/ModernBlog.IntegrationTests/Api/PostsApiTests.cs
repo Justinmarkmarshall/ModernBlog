@@ -270,6 +270,56 @@ public sealed class PostsApiTests(ApiFactory factory) : IClassFixture<ApiFactory
     }
 
     [Fact]
+    public async Task Me_ReportsCapabilityFlagsOnly_AndIsNeverCached()
+    {
+        var anonymous = await factory.CreateClientAs(null).GetAsync("/api/me");
+        var authenticated = await factory.CreateClientAs(Alice).GetAsync("/api/me");
+
+        Assert.Equal(HttpStatusCode.OK, anonymous.StatusCode);
+        Assert.Contains("no-store", authenticated.Headers.CacheControl?.ToString());
+        var anonymousBody = await anonymous.Content.ReadFromJsonAsync<JsonElement>(Json);
+        var authenticatedBody = await authenticated.Content.ReadFromJsonAsync<JsonElement>(Json);
+        Assert.False(anonymousBody.GetProperty("isAuthenticated").GetBoolean());
+        Assert.False(anonymousBody.GetProperty("canAuthor").GetBoolean());
+        Assert.True(authenticatedBody.GetProperty("isAuthenticated").GetBoolean());
+        Assert.True(authenticatedBody.GetProperty("canAuthor").GetBoolean());
+        Assert.Equal(["canAuthor", "isAuthenticated"], authenticatedBody.EnumerateObject().Select(p => p.Name).Order());
+        Assert.DoesNotContain(Alice, authenticatedBody.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("new")]
+    [InlineData("Drafts")]
+    public async Task ReservedSlugs_AreRejectedOnCreateAndSlugChange(string reserved)
+    {
+        var alice = factory.CreateClientAs(Alice);
+        var slug = NewSlug("reserved");
+        await CreateAsync(Alice, slug);
+
+        var create = await alice.PostAsJsonAsync("/api/posts", Body(reserved), Json);
+        var createErrors = (await AssertProblemAsync(create, HttpStatusCode.BadRequest)).GetProperty("errors");
+        Assert.Contains("reserved", createErrors.GetProperty("Slug")[0].GetString());
+
+        var rename = await alice.PutAsJsonAsync($"/api/posts/{slug}", Body(reserved), Json);
+        await AssertProblemAsync(rename, HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task ListSummaries_CarryCanEdit_PerCaller()
+    {
+        var slug = NewSlug("owned");
+        await CreateAsync(Alice, slug, publish: true);
+
+        var asAlice = await factory.CreateClientAs(Alice).GetFromJsonAsync<List<PostSummaryResponse>>("/api/posts", Json);
+        var asBob = await factory.CreateClientAs(Bob).GetFromJsonAsync<List<PostSummaryResponse>>("/api/posts", Json);
+        var anonymous = await factory.CreateClientAs(null).GetFromJsonAsync<List<PostSummaryResponse>>("/api/posts", Json);
+
+        Assert.True(asAlice!.Single(p => p.Slug == slug).CanEdit);
+        Assert.False(asBob!.Single(p => p.Slug == slug).CanEdit);
+        Assert.False(anonymous!.Single(p => p.Slug == slug).CanEdit);
+    }
+
+    [Fact]
     public async Task UnknownRoute_ReturnsProblemDetails() =>
         await AssertProblemAsync(await factory.CreateClientAs(null).GetAsync("/api/nope"), HttpStatusCode.NotFound);
 

@@ -1,0 +1,68 @@
+name: Frontend and API contract CI
+
+# Separate from the deploy workflow (build-push-fixed.yml), which is unchanged.
+on:
+  pull_request:
+    paths:
+      - 'src/ModernBlog.Frontend/**'
+      - 'src/ModernBlog.Api/**'
+      - 'src/ModernBlog.Core/**'
+      - 'tests/**'
+      - '.github/workflows/frontend-ci.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'src/ModernBlog.Frontend/**'
+      - 'src/ModernBlog.Api/**'
+      - 'src/ModernBlog.Core/**'
+      - 'tests/**'
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/ModernBlog.Frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/ModernBlog.Frontend/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - run: npm ci
+
+      # backend -> openapi snapshot is checked by the .NET OpenApiContractTests; snapshot -> TypeScript types is checked here.
+      - name: API types are in sync with the OpenAPI snapshot
+        run: npm run api:check
+
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      # Runs against an isolated temp-directory SQLite database; see scripts/e2e.mjs.
+      - name: End-to-end tests
+        run: npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            src/ModernBlog.Frontend/playwright-report
+            src/ModernBlog.Frontend/test-results
+          retention-days: 7

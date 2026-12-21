@@ -31,8 +31,29 @@
         "ASPNETCORE_ENVIRONMENT": "Development",
         "ASPNETCORE_URLS": "http://localhost:5280",
         "ConnectionStrings__DefaultConnection": "Data Source=Data/api-dev.db",
-        "Database__MigrateOnStartup": "true"
+        "Database__MigrateOnStartup": "true",
+        "Development__UserId": "dev-user"
       }
+    },
+    {
+      "name": "Frontend: Vite dev server (opens Chrome)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run dev",
+      "cwd": "${workspaceFolder}/src/ModernBlog.Frontend",
+      "serverReadyAction": {
+        "pattern": "Local:\\s+(https?://\\S+)",
+        "uriFormat": "%s",
+        "action": "debugWithChrome",
+        "webRoot": "${workspaceFolder}/src/ModernBlog.Frontend"
+      }
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Full stack: API + React",
+      "configurations": ["Launch ModernBlog.Api", "Frontend: Vite dev server (opens Chrome)"],
+      "stopAll": true
     }
   ]
 }

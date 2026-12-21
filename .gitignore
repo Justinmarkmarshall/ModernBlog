@@ -374,3 +374,18 @@ appsettings.Staging.json
 appsettings.*.json
 !appsettings.json
 FodyWeavers.xsd
+
+# =========================================================
+# React frontend (src/ModernBlog.Frontend) - build and test output
+# Scoped to the folder: a bare "dist/" would also hide tracked Bootstrap files under Blazor's wwwroot/lib.
+# =========================================================
+src/ModernBlog.Frontend/dist/
+src/ModernBlog.Frontend/coverage/
+src/ModernBlog.Frontend/playwright-report/
+src/ModernBlog.Frontend/test-results/
+src/ModernBlog.Frontend/blob-report/
+src/ModernBlog.Frontend/playwright/.cache/
+src/ModernBlog.Frontend/.vite/
+src/ModernBlog.Frontend/*.tsbuildinfo
+src/ModernBlog.Frontend/.env.local
+src/ModernBlog.Frontend/.env.*.local

@@ -13,6 +13,11 @@ public static class PostLimits
 
     // Lowercase/uppercase letters and digits separated by single hyphens; keeps slugs safe in URLs.
     public const string SlugPattern = "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$";
+
+    // Slugs that collide with client-side routes (/posts/new, /posts/drafts). Rejected for new posts and slug
+    // changes only; posts already stored under these slugs are left untouched.
+    public static readonly IReadOnlySet<string> ReservedSlugs =
+        new HashSet<string>(["new", "drafts"], StringComparer.OrdinalIgnoreCase);
 }
 
 public class UpdatePostRequest
@@ -57,7 +62,8 @@ public sealed record PostSummaryResponse(
     PostStatus Status,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
-    DateTimeOffset? PublishedAtUtc);
+    DateTimeOffset? PublishedAtUtc,
+    bool CanEdit);
 
 public sealed record PostResponse(
     Guid Id,
@@ -75,3 +81,6 @@ public sealed record PostResponse(
     bool CanEdit);
 
 public sealed record PreviewMarkdownResponse(string Html);
+
+/// <summary>What the caller may do. Deliberately contains no identity information.</summary>
+public sealed record MeResponse(bool IsAuthenticated, bool CanAuthor);

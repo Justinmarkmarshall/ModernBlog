@@ -72,3 +72,6 @@ secrets.json
 
 # Migration backup
 MigrationBackup/
+
+# React frontend (not part of the Blazor image; keeps node_modules out of the build context)
+src/ModernBlog.Frontend/

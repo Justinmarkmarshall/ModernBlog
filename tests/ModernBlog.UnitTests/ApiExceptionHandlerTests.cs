@@ -51,6 +51,16 @@ public class ApiExceptionHandlerTests
     };
 
     [Fact]
+    public async Task ReservedSlug_IsAValidationProblemOnTheSlugField()
+    {
+        var (handled, status, body) = await HandleAsync(new ReservedSlugException("new"));
+
+        Assert.True(handled);
+        Assert.Equal(400, status);
+        Assert.Contains("reserved", body.GetProperty("errors").GetProperty("Slug")[0].GetString());
+    }
+
+    [Fact]
     public async Task SlugConflict_ExposesTheSlug()
     {
         var (_, _, body) = await HandleAsync(new SlugConflictException("taken"));

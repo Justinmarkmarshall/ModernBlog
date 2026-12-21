@@ -22,6 +22,7 @@ public sealed class ApiExceptionHandler(
             PostNotFoundException => (StatusCodes.Status404NotFound, "Post not found"),
             SlugConflictException => (StatusCodes.Status409Conflict, "Slug already in use"),
             PostForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
+            ReservedSlugException => (StatusCodes.Status400BadRequest, "One or more validation errors occurred."),
             _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred")
         };
 
@@ -35,13 +36,20 @@ public sealed class ApiExceptionHandler(
                 httpContext.Request.Method, httpContext.Request.Path, status, exception.Message);
         }
 
-        var problem = new ProblemDetails
-        {
-            Status = status,
-            Title = title,
-            // Never leak internals for unexpected errors.
-            Detail = status >= StatusCodes.Status500InternalServerError ? null : exception.Message
-        };
+        // A reserved slug is a validation failure, so it uses the same shape as model-binding errors.
+        ProblemDetails problem = exception is ReservedSlugException reserved
+            ? new ValidationProblemDetails(new Dictionary<string, string[]> { ["Slug"] = [reserved.Message] })
+            {
+                Status = status,
+                Title = title
+            }
+            : new ProblemDetails
+            {
+                Status = status,
+                Title = title,
+                // Never leak internals for unexpected errors.
+                Detail = status >= StatusCodes.Status500InternalServerError ? null : exception.Message
+            };
 
         if (exception is SlugConflictException conflict)
         {

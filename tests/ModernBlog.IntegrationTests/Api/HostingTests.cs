@@ -34,7 +34,7 @@ public sealed class HostingTests(ApiFactory factory) : IClassFixture<ApiFactory>
             "get /api/posts", "post /api/posts",
             "get /api/posts/{slug}", "put /api/posts/{slug}", "delete /api/posts/{slug}",
             "post /api/posts/{slug}/publish", "post /api/posts/{slug}/unpublish",
-            "get /api/drafts", "post /api/markdown/preview"
+            "get /api/drafts", "post /api/markdown/preview", "get /api/me"
         ];
         foreach (var entry in expected)
         {
@@ -48,6 +48,15 @@ public sealed class HostingTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.True(create.TryGetProperty("201", out _));
         Assert.True(create.TryGetProperty("401", out _));
         Assert.True(create.TryGetProperty("409", out _));
+    }
+
+    [Fact]
+    public async Task OpenApiDocument_DescribesEnumsAsStrings_MatchingTheWireFormat()
+    {
+        var doc = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/openapi/v1.json");
+        var status = doc.GetProperty("components").GetProperty("schemas").GetProperty("PostStatus");
+
+        Assert.Equal(["Draft", "Published", "Archived"], status.GetProperty("enum").EnumerateArray().Select(e => e.GetString()));
     }
 
     [Fact]
@@ -85,10 +94,10 @@ public sealed class FailClosedOutsideDevelopmentTests : IAsyncLifetime
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BlogDbContext>();
-        await db.Database.ExecuteSqlRawAsync($"""
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO posts (Id, Title, Slug, Markdown, AuthorId, Status, CreatedAtUtc, UpdatedAtUtc, PublishedAtUtc) VALUES
-            ('{Guid.NewGuid().ToString().ToUpperInvariant()}', 'Public', '{_publishedSlug}', 'hello', 'someone', 1, '2026-01-01 10:00:00+00:00', '2026-01-01 10:00:00+00:00', '2026-01-01 10:00:00+00:00'),
-            ('{Guid.NewGuid().ToString().ToUpperInvariant()}', 'Draft',  '{_draftSlug}',     'secret', 'dev-user', 0, '2026-01-01 10:00:00+00:00', '2026-01-01 10:00:00+00:00', NULL)
+            ({Guid.NewGuid().ToString().ToUpperInvariant()}, 'Public', {_publishedSlug}, 'hello', 'someone', 1, '2026-01-01 10:00:00+00:00', '2026-01-01 10:00:00+00:00', '2026-01-01 10:00:00+00:00'),
+            ({Guid.NewGuid().ToString().ToUpperInvariant()}, 'Draft',  {_draftSlug},     'secret', 'dev-user', 0, '2026-01-01 10:00:00+00:00', '2026-01-01 10:00:00+00:00', NULL)
             """);
     }
 
@@ -141,6 +150,18 @@ public sealed class FailClosedOutsideDevelopmentTests : IAsyncLifetime
         Assert.Contains(_publishedSlug, slugs);
         Assert.DoesNotContain(_draftSlug, slugs);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/posts/{_publishedSlug}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Me_ReportsNoCapabilities_EvenWithIdentityHeaderAndDevUserConfigured()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/me");
+        request.Headers.Add(ApiFactory.UserHeader, "dev-user");
+
+        var body = await (await _factory.CreateClient().SendAsync(request)).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.False(body.GetProperty("isAuthenticated").GetBoolean());
+        Assert.False(body.GetProperty("canAuthor").GetBoolean());
     }
 
     [Fact]

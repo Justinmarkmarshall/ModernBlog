@@ -17,12 +17,12 @@ public sealed class PostService(
     IMarkdownRenderer markdown,
     ILogger<PostService> logger)
 {
-    public async Task<IReadOnlyList<PostSummaryResponse>> ListPublishedAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<PostSummaryResponse>> ListPublishedAsync(string? userId, CancellationToken ct)
     {
         var posts = await db.Posts
             .AsNoTracking()
             .Where(p => p.Status == PostStatus.Published)
-            .Select(SummaryProjection)
+            .Select(SummaryProjection(userId))
             .ToListAsync(ct);
 
         // SQLite cannot ORDER BY a DateTimeOffset column, so order in memory.
@@ -37,7 +37,7 @@ public sealed class PostService(
             .AsNoTracking()
             .Where(p => p.Status == PostStatus.Draft && p.AuthorId == userId)
             .OrderByDescending(p => p.Id)
-            .Select(SummaryProjection)
+            .Select(SummaryProjection(userId))
             .ToListAsync(ct);
 
     /// <summary>Returns a published post, or an unpublished one only to its author.</summary>
@@ -58,6 +58,7 @@ public sealed class PostService(
     public async Task<PostResponse> CreateAsync(string userId, CreatePostRequest request, CancellationToken ct)
     {
         var slug = NormalizeSlug(request.Slug);
+        EnsureNotReserved(slug);
         await EnsureSlugAvailableAsync(slug, excludePostId: null, ct);
 
         var post = new Post(request.Title, request.Slug, request.Markdown, userId);
@@ -81,6 +82,12 @@ public sealed class PostService(
         var post = await GetOwnedAsync(slug, userId, ct);
 
         var newSlug = NormalizeSlug(request.Slug);
+        if (newSlug != NormalizeSlug(post.Slug))
+        {
+            // Only a *change* is checked, so a legacy post already stored under a reserved slug stays editable.
+            EnsureNotReserved(newSlug);
+        }
+
         await EnsureSlugAvailableAsync(newSlug, excludePostId: post.Id, ct);
 
         post.Update(request.Title, request.Slug, request.Markdown, request.Excerpt, request.SeoTitle, request.SeoDescription);
@@ -154,6 +161,15 @@ public sealed class PostService(
     private Task<bool> IsSlugTakenAsync(string normalizedSlug, Guid? excludePostId, CancellationToken ct) =>
         db.Posts.AsNoTracking().AnyAsync(p => p.Slug.ToLower() == normalizedSlug && p.Id != excludePostId, ct);
 
+    private void EnsureNotReserved(string normalizedSlug)
+    {
+        if (PostLimits.ReservedSlugs.Contains(normalizedSlug))
+        {
+            logger.LogInformation("Rejected reserved slug {Slug}", normalizedSlug);
+            throw new ReservedSlugException(normalizedSlug);
+        }
+    }
+
     private async Task EnsureSlugAvailableAsync(string normalizedSlug, Guid? excludePostId, CancellationToken ct)
     {
         if (await IsSlugTakenAsync(normalizedSlug, excludePostId, ct))
@@ -186,8 +202,9 @@ public sealed class PostService(
     private static string NormalizeSlug(string slug) => slug.Trim().ToLowerInvariant();
 
     // A translatable projection so list queries do not load each post's Markdown body.
-    private static readonly Expression<Func<Post, PostSummaryResponse>> SummaryProjection = p => new PostSummaryResponse(
-        p.Id, p.Title, p.Slug, p.Excerpt, p.Status, p.CreatedAtUtc, p.UpdatedAtUtc, p.PublishedAtUtc);
+    private static Expression<Func<Post, PostSummaryResponse>> SummaryProjection(string? userId) => p => new PostSummaryResponse(
+        p.Id, p.Title, p.Slug, p.Excerpt, p.Status, p.CreatedAtUtc, p.UpdatedAtUtc, p.PublishedAtUtc,
+        userId != null && p.AuthorId == userId);
 
     private PostResponse ToResponse(Post p, bool isOwner) => new(
         p.Id, p.Title, p.Slug, p.Markdown, markdown.Render(p.Markdown), p.Excerpt, p.SeoTitle, p.SeoDescription,

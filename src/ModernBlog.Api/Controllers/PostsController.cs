@@ -17,9 +17,10 @@ public sealed class PostsController(PostService posts, ICurrentUser currentUser)
 
     [HttpGet("api/posts")]
     [EndpointSummary("List published posts, newest first.")]
+    [EndpointDescription("Public. canEdit is true only for posts the caller authored.")]
     [ProducesResponseType<IReadOnlyList<PostSummaryResponse>>(StatusCodes.Status200OK)]
     public async Task<IReadOnlyList<PostSummaryResponse>> List(CancellationToken ct) =>
-        await posts.ListPublishedAsync(ct);
+        await posts.ListPublishedAsync(currentUser.UserId, ct);
 
     [HttpGet("api/posts/{slug}")]
     [EndpointSummary("Get a post by slug, with its Markdown and sanitised HTML.")]

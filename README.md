@@ -2,8 +2,9 @@
 
 A personal blog built with ASP.NET Core (.NET 10), EF Core and SQLite.
 
-The solution is being split into a decoupled **backend API** and **frontend**. Phase 1 (current) adds the API
-alongside the existing Blazor Server app, which keeps working unchanged until its replacement is ready.
+The solution is being split into a decoupled **backend API** and **frontend**. Phase 1 added the API alongside the
+existing Blazor Server app. Phase 2 (current) adds a **React + TypeScript** frontend that consumes the API. The Blazor app is
+**retained** until functional parity is demonstrated and its removal is approved (see [docs/FRONTEND_PARITY.md](docs/FRONTEND_PARITY.md)).
 
 ## Solution structure
 
@@ -11,9 +12,11 @@ alongside the existing Blazor Server app, which keeps working unchanged until it
 |---|---|
 | `src/ModernBlog.Core` | Domain and persistence shared by both apps: `Post`, `BlogDbContext`, its migrations, and the Markdown renderer (which sanitises its HTML output). |
 | `src/ModernBlog.Api` | **New.** REST API for all blog functionality (controllers, `PostService`, DTOs, error handling, health checks, OpenAPI). |
+| `src/ModernBlog.Frontend` | **New.** React + TypeScript SPA (Vite, React Router, TanStack Query). Talks only to the API. See its [README](src/ModernBlog.Frontend/README.md). |
 | `src/ModernBlog.Web` | Existing Blazor Server app (Identity UI + blog pages). Temporary: still talks to the database directly. |
 | `tests/ModernBlog.UnitTests` | Unit tests: domain, Markdown sanitisation, `PostService`, DTO validation, error handling. |
-| `tests/ModernBlog.IntegrationTests` | Integration tests: the API hosted with `WebApplicationFactory` on a real SQLite file, plus the Identity tests for the Web app. |
+| `tests/ModernBlog.IntegrationTests` | Integration tests: the API hosted with `WebApplicationFactory` on a real SQLite file, an OpenAPI contract-drift test, plus the Identity tests for the Web app. |
+| `src/ModernBlog.Frontend` tests | Vitest + React Testing Library unit tests and Playwright end-to-end tests (see [Tests](#tests)). |
 
 There are two DbContexts: `ApplicationDbContext` (Identity, in `Web`) and `BlogDbContext` (posts, in `Core`).
 Both use `ConnectionStrings:DefaultConnection`, i.e. **one SQLite file** shared by the Web app and the API. The
@@ -31,13 +34,14 @@ dotnet run --project src/ModernBlog.Api --launch-profile http   # http://localho
 ```
 
 The `http` launch profile uses the API's **own** database (`src/ModernBlog.Api/Data/api-dev.db`, git-ignored),
-applies migrations on startup and sets `Development:UserId` (see [Authentication](#authentication-phase-1)). It deliberately does
+applies migrations on startup and sets `Development:UserId` (see [Authentication](#authentication-not-yet-implemented)). It deliberately does
 not touch the Web app's `app.db`; to share data on purpose, set `ConnectionStrings__DefaultConnection` yourself.
 In Development, the OpenAPI document is served at `/openapi/v1.json`.
 
 | Method | Route | Auth | Description |
 |---|---|---|---|
-| `GET` | `/api/posts` | public | Published posts, newest first (summaries). |
+| `GET` | `/api/me` | public | `{ isAuthenticated, canAuthor }` and nothing else (no identity); never cached. Lets clients decide what to *show*. The server still enforces access on every request. |
+| `GET` | `/api/posts` | public | Published posts, newest first (summaries, with `canEdit` for the caller). |
 | `GET` | `/api/posts/{slug}` | public / author | A post with Markdown and sanitised `html`. Drafts are returned only to their author, otherwise `404`. |
 | `GET` | `/api/drafts` | required | The current user's drafts. |
 | `POST` | `/api/posts` | required | Create a post (draft unless `publish: true`). `201` + `Location`. |
@@ -56,11 +60,13 @@ Conventions:
   users' drafts), `409` slug already in use (`slug` extension member), `500` without internal details.
 - **Slugs** are letters, digits and single hyphens, stored lowercase, and unique (case-insensitive). Conflicts return
   `409` both from a pre-check and when a concurrent request loses the race on the unique index.
-- **Responses** never contain author identifiers. `canEdit` tells the caller whether they own the post.
+- **Reserved slugs** `new` and `drafts` (they collide with client routes) are rejected with `400` for new posts and slug changes.
+  Posts already stored under them are not modified and stay readable and editable.
+- **Responses** never contain author identifiers. `canEdit` (on posts and summaries) tells the caller whether they own the post.
 - **Logging** uses `ILogger` message templates; the console logger writes JSON with scopes (trace/span id, request
   path) by default. The `http` launch profile switches to the readable `simple` formatter.
 
-### Authentication (Phase 1)
+### Authentication (not yet implemented)
 
 Authentication is **not implemented yet**. Identity is resolved through the scoped `ICurrentUser` abstraction
 (`src/ModernBlog.Api/Infrastructure/CurrentUser.cs`), whose `UserId` is the internal id stored in `Post.AuthorId`:
@@ -98,13 +104,23 @@ launch profile bypassed, exercises the main flows and cleans up:
 ./scripts/smoke-api.ps1
 ```
 
+**Frontend tests** (from `src/ModernBlog.Frontend`): `npm test` (Vitest, React Testing Library, MSW), `npm run lint`, `npm run typecheck`,
+`npm run api:check` and `npm run e2e` (Playwright). Unit tests block every unmocked request, so they cannot reach a real API or database; the
+end-to-end runner builds the API, creates a unique temp-directory SQLite database, uses ports different from the everyday dev ports,
+never reuses a running server, and deletes everything afterwards. A separate Production-mode API instance proves that authoring is
+unreachable (in the UI and directly against the API) outside Development. See the [frontend README](src/ModernBlog.Frontend/README.md).
+
+**API contract:** `src/ModernBlog.Frontend/openapi/openapi.json` is a committed snapshot of the API's OpenAPI document. The .NET test
+`OpenApiContractTests` fails if the live API drifts from it, and `npm run api:check` fails if the generated TypeScript types drift from it.
+Regenerate after an intentional change: `UPDATE_OPENAPI_SNAPSHOT=1` with that test, then `npm run api:types`.
+
 ## Outstanding technical debt
 
 - **No authentication or authorisation yet.** Outside Development all authoring is disabled. The API is not wired into
   Docker, Helm or CI deployment; do not expose it publicly until the JWT phase lands.
-- **Author display names.** Posts store only an internal user id and the API deliberately does not expose it (the Blazor
-  UI showed `UserName`, which is often an email). A public author projection (display name) is needed before the new
-  frontend can show bylines.
+- **Author bylines deferred.** Posts store only an internal user id and the API deliberately does not expose it (the Blazor
+  UI showed `UserName`, which is often an email). The React UI therefore shows no author. A public author projection (display name)
+  is needed first.
 - **Sanitiser side effects.** HTML is now sanitised in `ModernBlog.Core`, so the Blazor pages also benefit. This
   strips scripts, event handlers, unsafe URL schemes, forms and `name`/non-Markdown `class`/`style` attributes, and removes raw
   `<iframe>`/embed HTML from old posts. Heading and footnote anchors work, but every `id` is namespaced with `md-` (e.g.
@@ -118,10 +134,17 @@ launch profile bypassed, exercises the main flows and cleans up:
   SQLite >= 3.50.2), and `Microsoft.OpenApi` comes in at the patched 2.13.0. The Docker/CI runtime must also be 10.0.16 or later.
 - **SQLite limits.** One writer, a single replica, and migrations on startup by whichever app starts first.
   `DateTimeOffset` ordering is done in memory. The list endpoint has no paging.
-- **No CORS policy yet.** Add one when the separate frontend is introduced.
-- **Blazor still accesses the database directly** and contains duplicated logic. It will be replaced by a frontend that
-  calls this API.
-- **Container/Helm for the API** (image, chart, probes at `/health` and `/health/ready`) is not created.
+- **Serving the React app is not set up.** In development Vite proxies `/api` (same origin, no CORS). A deployment needs the SPA and API
+  behind one origin (e.g. the gateway) or an explicit CORS policy; there is no Docker/Helm/CI-deploy work for either yet.
+- **Blazor is retained** and still accesses the database directly. Remove it only after parity is signed off (see
+  [docs/FRONTEND_PARITY.md](docs/FRONTEND_PARITY.md)), authentication exists and the deployment is switched over.
+- **Frontend tooling pins.** ESLint is on 9.x (`eslint-plugin-react` does not support 10 yet; npm marks 9.39 as no longer supported), TypeScript
+  on 5.9 (`typescript-eslint` and `openapi-typescript` do not support 6/7 yet), and the e2e Vite servers use `--bypass-lock` because Vite 8
+  refuses two dev servers for one project. Revisit when the ecosystem catches up.
+- **Reserved slugs.** Existing posts stored under `new` or `drafts` are unreachable at `/posts/:slug` in both UIs; they were left untouched.
+- **Capabilities are advisory.** `GET /api/me` and the React route guards only decide what to show; the API enforces access per request.
+- **Container/Helm for the API and the SPA** (images, chart, probes at `/health` and `/health/ready`) are not created; the existing
+  Helm chart still deploys only the Blazor app.
 - `tests/ModernBlog.UnitTests` previously referenced non-existent `Domain`/`Application` projects; it now references
   `Core` and `Api`.
 

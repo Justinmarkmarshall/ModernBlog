@@ -20,3 +20,10 @@ public sealed class PostForbiddenException(string slug)
 {
     public string Slug { get; } = slug;
 }
+
+/// <summary>The slug collides with a client-side route and cannot be used for a new post or slug change.</summary>
+public sealed class ReservedSlugException(string slug)
+    : Exception($"The slug '{slug}' is reserved. Choose a different slug.")
+{
+    public string Slug { get; } = slug;
+}

@@ -159,9 +159,75 @@ public sealed class PostServiceTests : IAsyncLifetime
             ('00000000-0000-0000-0000-000000000004', 'Draft', 'draft', 'x', 'a', 0, '2026-04-01 00:00:00+00:00', '2026-04-01 00:00:00+00:00', NULL)
             """);
 
-        var list = await Service().ListPublishedAsync(default);
+        var list = await Service().ListPublishedAsync(null, default);
 
         Assert.Equal(["new", "mid", "old"], list.Select(p => p.Slug));
+    }
+
+    [Fact]
+    public async Task ListPublished_CanEditIsTrueOnlyForTheCallersOwnPosts()
+    {
+        await Service().CreateAsync(Alice, NewRequest("alice-live", publish: true), default);
+        await Service().CreateAsync(Bob, NewRequest("bob-live", publish: true), default);
+
+        var asAlice = (await Service().ListPublishedAsync(Alice, default)).ToDictionary(p => p.Slug, p => p.CanEdit);
+        var anonymous = await Service().ListPublishedAsync(null, default);
+
+        Assert.True(asAlice["alice-live"]);
+        Assert.False(asAlice["bob-live"]);
+        Assert.All(anonymous, p => Assert.False(p.CanEdit));
+    }
+
+    [Fact]
+    public async Task ListDrafts_AreAlwaysEditableByTheirAuthor()
+    {
+        await Service().CreateAsync(Alice, NewRequest("mine"), default);
+
+        Assert.All(await Service().ListDraftsAsync(Alice, default), p => Assert.True(p.CanEdit));
+    }
+
+    [Theory]
+    [InlineData("new")]
+    [InlineData("NEW")]
+    [InlineData("drafts")]
+    public async Task Create_ReservedSlug_IsRejected(string slug)
+    {
+        var ex = await Assert.ThrowsAsync<ReservedSlugException>(
+            () => Service().CreateAsync(Alice, NewRequest(slug), default));
+
+        Assert.Equal(slug.ToLowerInvariant(), ex.Slug);
+        await using var db = new BlogDbContext(_options);
+        Assert.Empty(await db.Posts.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Update_ChangingSlugToAReservedOne_IsRejected()
+    {
+        await Service().CreateAsync(Alice, NewRequest("fine"), default);
+
+        await Assert.ThrowsAsync<ReservedSlugException>(
+            () => Service().UpdateAsync("fine", Alice, UpdateRequest("drafts"), default));
+
+        Assert.Equal("fine", (await Service().GetAsync("fine", Alice, default)).Slug);
+    }
+
+    [Fact]
+    public async Task ExistingPostsStoredUnderAReservedSlug_AreNotTouched_ButRemainReadableAndEditable()
+    {
+        await SeedAsync("""
+            INSERT INTO posts (Id, Title, Slug, Markdown, AuthorId, Status, CreatedAtUtc, UpdatedAtUtc, PublishedAtUtc)
+            VALUES ('33333333-3333-3333-3333-333333333333', 'Legacy', 'new', 'text', 'alice', 1,
+                    '2026-01-01 10:00:00+00:00', '2026-01-01 10:00:00+00:00', '2026-01-01 10:00:00+00:00')
+            """);
+
+        Assert.Equal("new", (await Service().GetAsync("new", null, default)).Slug);
+
+        var updated = await Service().UpdateAsync("new", Alice, UpdateRequest("new", "Edited"), default);
+
+        Assert.Equal("Edited", updated.Title);
+        Assert.Equal("new", updated.Slug);
+        await Assert.ThrowsAsync<ReservedSlugException>(
+            () => Service().UpdateAsync("new", Alice, UpdateRequest("drafts"), default));
     }
 
     [Fact]
@@ -253,7 +319,7 @@ public sealed class PostServiceTests : IAsyncLifetime
 
         Assert.Equal(PostStatus.Draft, result.Status);
         Assert.Null(result.PublishedAtUtc);
-        Assert.Empty(await Service().ListPublishedAsync(default));
+        Assert.Empty(await Service().ListPublishedAsync(null, default));
     }
 
     [Fact]
