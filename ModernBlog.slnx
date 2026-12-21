@@ -3,6 +3,7 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/ModernBlog.Api/ModernBlog.Api.csproj" />
     <Project Path="src/ModernBlog.Core/ModernBlog.Core.csproj" />
     <Project Path="src/ModernBlog.Web/ModernBlog.Web.csproj" />
   </Folder>

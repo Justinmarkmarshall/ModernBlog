@@ -19,8 +19,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\ModernBlog.Domain\ModernBlog.Domain.csproj" />
-    <ProjectReference Include="..\..\src\ModernBlog.Application\ModernBlog.Application.csproj" />
+    <ProjectReference Include="..\..\src\ModernBlog.Core\ModernBlog.Core.csproj" />
+    <ProjectReference Include="..\..\src\ModernBlog.Api\ModernBlog.Api.csproj" />
   </ItemGroup>
 
 </Project>

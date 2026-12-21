@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5280",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ConnectionStrings__DefaultConnection": "Data Source=Data/api-dev.db",
+        "Database__MigrateOnStartup": "true",
+        "Development__EnableCurrentUser": "true",
+        "Development__EnableOpenApi": "true",
+        "Development__UserId": "dev-user",
+        "Logging__Console__FormatterName": "simple"
+      }
+    }
+  }
+}

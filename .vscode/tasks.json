@@ -12,6 +12,40 @@
         "/consoleloggerparameters:NoSummary"
       ],
       "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build-api",
+      "command": "dotnet",
+      "type": "process",
+      "args": [
+        "build",
+        "${workspaceFolder}/src/ModernBlog.Api/ModernBlog.Api.csproj",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "frontend: dev",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/src/ModernBlog.Frontend" },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "frontend: test",
+      "type": "shell",
+      "command": "npm run lint && npm run typecheck && npm test",
+      "options": { "cwd": "${workspaceFolder}/src/ModernBlog.Frontend" },
+      "problemMatcher": []
+    },
+    {
+      "label": "frontend: e2e",
+      "type": "shell",
+      "command": "npm run e2e",
+      "options": { "cwd": "${workspaceFolder}/src/ModernBlog.Frontend" },
+      "problemMatcher": []
     }
   ]
 }
