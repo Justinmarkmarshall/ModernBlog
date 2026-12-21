@@ -17,6 +17,22 @@
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
+    },
+    {
+      "name": "Launch ModernBlog.Api",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-api",
+      "program": "${workspaceFolder}/src/ModernBlog.Api/bin/Debug/net10.0/ModernBlog.Api.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/ModernBlog.Api",
+      "stopAtEntry": false,
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5280",
+        "ConnectionStrings__DefaultConnection": "Data Source=Data/api-dev.db",
+        "Database__MigrateOnStartup": "true"
+      }
     }
   ]
 }
