@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ModernBlog.Api.Infrastructure;
@@ -7,6 +7,7 @@ using ModernBlog.Core.Markdown;
 using ModernBlog.Core.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddBlogAuthentication();
 
 // Posts share the database file used by the Blazor app. The migrations live in ModernBlog.Core.
 builder.Services.AddDbContext<BlogDbContext>((services, options) =>
@@ -19,6 +20,8 @@ builder.Services.AddScoped<PostService>();
 builder.Services.AddScoped<ICurrentUser>(services =>
 {
     var configuration = services.GetRequiredService<IConfiguration>();
+    var rollout = services.GetRequiredService<BearerRollout>();
+    if (rollout.Enforced) return services.GetRequiredService<RequestIdentity>();
     return services.GetRequiredService<IHostEnvironment>().IsDevelopment()
         && configuration.GetValue<bool>("Development:EnableCurrentUser")
         ? new DevelopmentCurrentUser(configuration)
@@ -40,6 +43,7 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<BlogDbContext>("database", tags: ["ready"]);
 
 var app = builder.Build();
+app.Services.GetRequiredService<BearerRollout>();
 
 // Fail fast at startup rather than on the first request.
 GetConnectionString(app.Configuration);
@@ -52,16 +56,19 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Development:EnableCurrentUser")
     && string.IsNullOrWhiteSpace(app.Configuration["Development:UserId"]))
 {
-    app.Logger.LogWarning("Development:UserId is not set; authoring endpoints will return 401 until it is configured.");
+    app.Logger.LogWarning("Development:UserId is not set; the development identity is unavailable.");
 }
 else if (app.Environment.IsDevelopment() && !app.Configuration.GetValue<bool>("Development:EnableCurrentUser")
     && !string.IsNullOrWhiteSpace(app.Configuration["Development:UserId"]))
 {
-    app.Logger.LogWarning("Development:UserId is configured, but Development:EnableCurrentUser is not enabled; authoring endpoints will return 401.");
+    app.Logger.LogWarning("Development:UserId is configured, but Development:EnableCurrentUser is not enabled; the development identity is disabled.");
 }
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseRouting();
+app.UseAuthentication();
+app.UseMiddleware<BearerGate>();
 
 if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Development:EnableOpenApi"))
 {

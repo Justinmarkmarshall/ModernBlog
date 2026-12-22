@@ -16,8 +16,7 @@ cd src/ModernBlog.Frontend; npm install; npm run dev        # http://localhost:5
 ```
 
 Vite proxies `/api` to the API (`API_PROXY_TARGET`, default `http://localhost:5280`), so there is no CORS to configure in development.
-The local API launch profile explicitly enables a Development-only stand-in identity (`Development__EnableCurrentUser=true`
-and `Development__UserId`), which unlocks the authoring UI. Without the opt-in or outside Development, authoring is disabled.
+To enable local authoring, set `Development:EnableCurrentUser` to `true` in `src/ModernBlog.Api/appsettings.Development.json` and restart the API. The HTTP profile supplies the user ID `dev-user`.
 
 ## Scripts
 
@@ -46,7 +45,7 @@ cd src/ModernBlog.Frontend; npm run api:types
 - **The API is the only authority.** Route guards (`AuthoringGate`) and `GET /api/me` capabilities only decide what is *shown*. They are
   re-checked on every mount and focus, never persisted, and any `401` re-validates them. Authoring requests are never pre-empted by the client.
 - **No identity from the browser:** no author/user ids and no identity headers. `api/client.ts` can attach `Authorization: Bearer …`
-  when a token provider is registered via `setAccessTokenProvider`; nothing registers one yet.
+  through the [optional OIDC session](../../docs/bearer.md) registered via `setAccessTokenProvider`.
 - **HTML:** the only HTML sink is `components/SafeHtml.tsx`, which accepts only the branded `ServerSanitisedHtml` type that comes from the
   API's `html` fields (sanitised server-side). ESLint and a unit test forbid injecting HTML anywhere else. Never render `markdown` as HTML.
 - **No browser storage** of identity or capabilities (ESLint + unit test).

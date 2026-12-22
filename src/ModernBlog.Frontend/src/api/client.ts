@@ -2,10 +2,7 @@
  * The single place the browser talks HTTP to ModernBlog.Api.
  *
  * Identity: this client deliberately sends no identity of its own - no user id, no author id and no
- * custom identity headers. Who the caller is is decided entirely by the server (today a development-only
- * stand-in; later a bearer token). To prepare for that, `setAccessTokenProvider` lets a future
- * authentication layer supply a token that is sent as `Authorization: Bearer <token>`. Nothing registers
- * a provider yet, so no Authorization header is sent.
+ * custom identity headers. An optional OIDC session supplies an access token through the provider.
  */
 
 export type AccessTokenProvider = () => string | null | Promise<string | null>;

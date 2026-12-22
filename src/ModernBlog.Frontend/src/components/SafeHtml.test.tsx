@@ -49,11 +49,17 @@ describe('SafeHtml', () => {
     expect(offenders).toEqual(['components/SafeHtml.tsx']);
   });
 
-  it('never persists anything in browser storage', () => {
+  it('allows browser storage only for OIDC redirect state', () => {
     const root = join(process.cwd(), 'src');
     const offenders = sourceFiles(root)
       .filter((file) => !/\.test\.tsx?$/.test(file) && !file.includes(`${join('src', 'test')}`))
-      .filter((file) => /localStorage|sessionStorage|document\.cookie|indexedDB/.test(readFileSync(file, 'utf8')))
+      .filter((file) => {
+        const source = readFileSync(file, 'utf8');
+        const checked = file === join(root, 'auth', 'session.ts')
+          ? source.replace('stateStore: new WebStorageStateStore({ store: window.sessionStorage })', '')
+          : source;
+        return /localStorage|sessionStorage|document\.cookie|indexedDB/.test(checked);
+      })
       .map((file) => relative(root, file));
 
     expect(offenders).toEqual([]);

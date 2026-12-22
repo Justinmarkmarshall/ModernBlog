@@ -52,6 +52,9 @@ public sealed class ApiFactory : WebApplicationFactory<ModernBlogApi::Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(_environment);
+        // Never contact the developer's local realm from hosted tests.
+        builder.UseSetting("Bearer:Providers:Keycloak:Enabled", "false");
+        if (_environment == "Development") builder.UseSetting("Bearer:Mode", "Disabled");
 
         // Added last so it outranks every other source, including an ambient
         // ConnectionStrings__DefaultConnection environment variable pointing at a real database.

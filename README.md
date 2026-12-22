@@ -1,4 +1,4 @@
-# ModernBlog
+﻿# ModernBlog
 
 A personal blog built with ASP.NET Core (.NET 10), EF Core and SQLite.
 
@@ -34,8 +34,8 @@ dotnet run --project src/ModernBlog.Api --launch-profile http   # http://localho
 ```
 
 The `http` launch profile uses the API's **own** database (`src/ModernBlog.Api/Data/api-dev.db`, git-ignored),
-applies migrations on startup, opts into the development identity and OpenAPI, and sets `Development:UserId`
-(see [Authentication](#authentication-not-yet-implemented)). It deliberately does
+applies migrations on startup, enables OpenAPI, and sets `Development:UserId`
+(see [Authentication](#authentication)). It deliberately does
 not touch the Web app's `app.db`; to share data on purpose, set `ConnectionStrings__DefaultConnection` yourself.
 With the Development environment and `Development:EnableOpenApi=true`, the OpenAPI document is served at `/openapi/v1.json`.
 
@@ -67,23 +67,24 @@ Conventions:
 - **Logging** uses `ILogger` message templates; the console logger writes JSON with scopes (trace/span id, request
   path) by default. The `http` launch profile switches to the readable `simple` formatter.
 
-### Authentication (not yet implemented)
+### Authentication
 
-Authentication is **not implemented yet**. Identity is resolved through the scoped `ICurrentUser` abstraction
+The bearer gate validates API access tokens. Internal identity is resolved through the scoped `ICurrentUser` abstraction
 (`src/ModernBlog.Api/Infrastructure/CurrentUser.cs`), whose `UserId` is the internal id stored in `Post.AuthorId`:
 
-- **Development, explicitly opted in**: `Development:EnableCurrentUser=true` enables `DevelopmentCurrentUser`,
+- **Development in Disabled or ReportOnly mode, explicitly opted in**: `Development:EnableCurrentUser=true` enables `DevelopmentCurrentUser`,
   which acts as the configured `Development:UserId`. Set it to an existing author's Identity user id
   (e.g. `dotnet user-secrets` or `Development__UserId`) to manage their posts.
-- **Without that opt-in or outside Development**: `AnonymousCurrentUser`. Authoring endpoints (`[RequireCurrentUser]`) return `401`
+- **Enforced** uses the [persisted application identity](docs/bearer.md#phase-3b-identity-resolution) for the validated issuer and subject. Only this identity can author in Enforced mode.
+- **Without an eligible user** the caller is anonymous. Authoring endpoints (`[RequireCurrentUser]`) return `401`
   and drafts are never returned: the API **fails closed**. Only reading published posts works.
 
-The checked-in local launch and VS Code profiles deliberately opt in. Do not use them in deployed environments.
+The HTTP and VS Code profiles supply a user ID. Set `Development:EnableCurrentUser` in `src/ModernBlog.Api/appsettings.Development.json` and restart the API. With `false`, `GET /api/drafts` returns `401` in Disabled and ReportOnly.
 The existing Blazor Helm chart sets `ASPNETCORE_ENVIRONMENT=Development`; do not reuse that setting for an API deployment.
 The opt-ins reduce accidental exposure but are not authentication, and a Development environment is not production-safe.
 
-The client never states who it is (no `authorId` in any request). A later phase will add a JWT-bearer implementation that
-maps the token's issuer/subject to the internal user id; controllers and `PostService` will not change.
+The client never supplies an author ID. See [bearer authentication and identity resolution](docs/bearer.md)
+for Keycloak and Okta setup, rollout modes, migration and acceptance checks. ReportOnly writes real identity records but leaves permissions unchanged.
 
 ### Configuration
 
@@ -92,6 +93,9 @@ maps the token's issuer/subject to the internal user id; controllers and `PostSe
 | `ConnectionStrings:DefaultConnection` | `Data Source=Data/app.db` | Relative to the working directory. Point it at the Web app's SQLite file to share data. |
 | `Database:MigrateOnStartup` | `false` | Applies `BlogDbContext` migrations on start. Off by default so the API does not race the Web app for the migration lock; enabled by the dev launch profile and in tests. |
 | `Development:EnableCurrentUser` | `false` | Explicitly enables the stand-in identity, only in Development. |
+| `Bearer:ProfileTtlSeconds` | 300 | Absolute Valkey TTL. Zero disables caching. |
+| `Bearer:UserInfoTimeoutSeconds` | 3 | UserInfo timeout in seconds, limited to 1–10. |
+| `ConnectionStrings:Valkey` | unset | Optional profile cache connection. |
 | `Development:EnableOpenApi` | `false` | Exposes OpenAPI, only in Development. |
 | `Development:UserId` | unset | Development only; see above. |
 
@@ -124,8 +128,8 @@ Regenerate after an intentional change: `UPDATE_OPENAPI_SNAPSHOT=1` with that te
 
 ## Outstanding technical debt
 
-- **No authentication or authorisation yet.** Outside Development all authoring is disabled. The API is not wired into
-  Docker, Helm or CI deployment; do not expose it publicly until the JWT phase lands.
+- **Deployment configuration.** Apply the identity migration before rollout. The API is not wired into
+  Docker, Helm or CI deployment. Keep the development profile isolated.
 - **Author bylines deferred.** Posts store only an internal user id and the API deliberately does not expose it (the Blazor
   UI showed `UserName`, which is often an email). The React UI therefore shows no author. A public author projection (display name)
   is needed first.
