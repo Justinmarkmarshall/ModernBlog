@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!tsconfig*.json
+!index.html
+!vite.config.ts
+!nginx.conf
+!src/**
+!public/**
+**/.env*
+**/*.pem
+**/*.key
+**/*.db*
+**/secrets.json

@@ -6,8 +6,7 @@ namespace ModernBlog.Api.Infrastructure;
 
 /// <summary>
 /// Rejects the request with 401 unless <see cref="ICurrentUser"/> resolves an authenticated user.
-/// Apply to every authoring/administrative action. Because no real authentication exists yet,
-/// outside Development this always rejects (fail closed).
+/// Apply to every authoring/administrative action. This also marks actions for the bearer gate.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
 public sealed class RequireCurrentUserAttribute : Attribute, IAsyncActionFilter

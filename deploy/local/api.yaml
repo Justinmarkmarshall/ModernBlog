@@ -1,0 +1,24 @@
+image:
+  repository: modernblog-api
+  tag: phase3d
+  pullPolicy: Never
+gateway:
+  enabled: true
+  name: traefik-gateway
+  namespace: kube-system
+  listener: web
+  hostname: modernblog.localhost
+environment: Testing
+bearer:
+  mode: ReportOnly
+  providers:
+    Keycloak:
+      enabled: true
+      issuer: https://id.localhost:18443/realms/modernblog
+      audience: modernblog-api
+      scope: modernblog.api
+valkey:
+  secretName: modernblog-valkey
+logging:
+  identity: Debug
+trustedCAConfigMap: modernblog-ca

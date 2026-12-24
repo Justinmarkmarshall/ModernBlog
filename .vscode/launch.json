@@ -32,7 +32,6 @@
         "ASPNETCORE_URLS": "http://localhost:5280",
         "ConnectionStrings__DefaultConnection": "Data Source=Data/api-dev.db",
         "Database__MigrateOnStartup": "true",
-        "Development__EnableCurrentUser": "true",
         "Development__EnableOpenApi": "true",
         "Development__UserId": "dev-user"
       }

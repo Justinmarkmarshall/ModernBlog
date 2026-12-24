@@ -8,7 +8,11 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { createQueryClient } from './api/queryClient';
 import { App } from './App';
+import { initializeSession } from './auth/session';
 
+await initializeSession().catch(() => {
+  window.alert('Sign-in failed. Please try again.');
+});
 const queryClient = createQueryClient();
 
 createRoot(document.getElementById('root')!).render(

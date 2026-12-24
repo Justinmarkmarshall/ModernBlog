@@ -1,5 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using ModernBlog.Core.Posts;
+using ModernBlog.Core.Identity;
 
 namespace ModernBlog.Core.Persistence
 {
@@ -9,9 +10,21 @@ namespace ModernBlog.Core.Persistence
     {
         public DbSet<Post> Posts => Set<Post>();
 
+        public DbSet<ApplicationIdentity> ApplicationUsers => Set<ApplicationIdentity>();
+        public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+
+            builder.Entity<ApplicationIdentity>().ToTable("application_users");
+            builder.Entity<ExternalIdentity>(identity =>
+            {
+                identity.ToTable("external_identities");
+                identity.HasIndex(x => new { x.Issuer, x.Subject }).IsUnique();
+                identity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.ApplicationUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
 
             builder.Entity<Post>(post =>
             {

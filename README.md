@@ -2,28 +2,42 @@
 
 A personal blog built with ASP.NET Core (.NET 10), EF Core and SQLite.
 
-The solution is being split into a decoupled **backend API** and **frontend**. Phase 1 added the API alongside the
-existing Blazor Server app. Phase 2 (current) adds a **React + TypeScript** frontend that consumes the API. The Blazor app is
-**retained** until functional parity is demonstrated and its removal is approved (see [docs/FRONTEND_PARITY.md](docs/FRONTEND_PARITY.md)).
+The React frontend and .NET API deploy independently behind one Gateway. The existing Blazor site
+remains active pending an approved cutover. Start with [source development](#source-development),
+[container builds](#independent-builds), [Rancher Desktop](#rancher-desktop-acceptance) or
+[private deployment](#release-and-private-rke2-prerequisites).
 
 ## Solution structure
 
 | Project | Purpose |
 |---|---|
 | `src/ModernBlog.Core` | Domain and persistence shared by both apps: `Post`, `BlogDbContext`, its migrations, and the Markdown renderer (which sanitises its HTML output). |
-| `src/ModernBlog.Api` | **New.** REST API for all blog functionality (controllers, `PostService`, DTOs, error handling, health checks, OpenAPI). |
-| `src/ModernBlog.Frontend` | **New.** React + TypeScript SPA (Vite, React Router, TanStack Query). Talks only to the API. See its [README](src/ModernBlog.Frontend/README.md). |
+| `src/ModernBlog.Api` | REST API for all blog functionality (controllers, `PostService`, DTOs, error handling, health checks, OpenAPI). |
+| `src/ModernBlog.Frontend` | React + TypeScript SPA (Vite, React Router, TanStack Query). Talks only to the API. See its [README](src/ModernBlog.Frontend/README.md). |
 | `src/ModernBlog.Web` | Existing Blazor Server app (Identity UI + blog pages). Temporary: still talks to the database directly. |
 | `tests/ModernBlog.UnitTests` | Unit tests: domain, Markdown sanitisation, `PostService`, DTO validation, error handling. |
 | `tests/ModernBlog.IntegrationTests` | Integration tests: the API hosted with `WebApplicationFactory` on a real SQLite file, an OpenAPI contract-drift test, plus the Identity tests for the Web app. |
 | `src/ModernBlog.Frontend` tests | Vitest + React Testing Library unit tests and Playwright end-to-end tests (see [Tests](#tests)). |
 
-There are two DbContexts: `ApplicationDbContext` (Identity, in `Web`) and `BlogDbContext` (posts, in `Core`).
-Both use `ConnectionStrings:DefaultConnection`, i.e. **one SQLite file** shared by the Web app and the API. The
-database schema and migrations were not changed by the API work.
+Each deployable modern project owns its Dockerfile and helm/ chart. Core owns the posts and
+external identity schema. Web owns ASP.NET Identity. The contexts can share a SQLite schema
+during migration. Use separate databases for independent deployments. ModernBlog.slnx keeps
+the .NET projects and root tests together for builds, CI and IDE navigation. Shared deployment
+examples live in deploy/, operational guides in docs/ and pipelines in .github/workflows/.
 
-Blog workflow: an author creates a draft, publishes it, and it is served at `/posts/{slug}` (Blazor) or
-`GET /api/posts/{slug}` (API). Markdown is rendered to sanitised HTML.
+## Source development
+
+Use .NET 10 and Node 22. Run the API command below and start the SPA in another terminal.
+
+```powershell
+npm --prefix src/ModernBlog.Frontend ci
+npm --prefix src/ModernBlog.Frontend run dev
+```
+
+Open http://localhost:5173. Vite proxies /api to port 5280. The VS Code full-stack launch
+profile also supports this workflow. For optional sign-in set VITE_OIDC_AUTHORITY,
+VITE_OIDC_CLIENT_ID and VITE_OIDC_SCOPE in the ignored frontend .env.development.local.
+Use the callback http://localhost:5173/auth/callback. See [authentication](docs/bearer.md).
 
 ## API
 
@@ -34,8 +48,8 @@ dotnet run --project src/ModernBlog.Api --launch-profile http   # http://localho
 ```
 
 The `http` launch profile uses the API's **own** database (`src/ModernBlog.Api/Data/api-dev.db`, git-ignored),
-applies migrations on startup, opts into the development identity and OpenAPI, and sets `Development:UserId`
-(see [Authentication](#authentication-not-yet-implemented)). It deliberately does
+applies migrations on startup, enables OpenAPI, and sets `Development:UserId`
+(see [Authentication](#authentication)). It deliberately does
 not touch the Web app's `app.db`; to share data on purpose, set `ConnectionStrings__DefaultConnection` yourself.
 With the Development environment and `Development:EnableOpenApi=true`, the OpenAPI document is served at `/openapi/v1.json`.
 
@@ -67,23 +81,24 @@ Conventions:
 - **Logging** uses `ILogger` message templates; the console logger writes JSON with scopes (trace/span id, request
   path) by default. The `http` launch profile switches to the readable `simple` formatter.
 
-### Authentication (not yet implemented)
+### Authentication
 
-Authentication is **not implemented yet**. Identity is resolved through the scoped `ICurrentUser` abstraction
+The bearer gate validates API access tokens. Internal identity is resolved through the scoped `ICurrentUser` abstraction
 (`src/ModernBlog.Api/Infrastructure/CurrentUser.cs`), whose `UserId` is the internal id stored in `Post.AuthorId`:
 
-- **Development, explicitly opted in**: `Development:EnableCurrentUser=true` enables `DevelopmentCurrentUser`,
+- **Development in Disabled or ReportOnly mode, explicitly opted in**: `Development:EnableCurrentUser=true` enables `DevelopmentCurrentUser`,
   which acts as the configured `Development:UserId`. Set it to an existing author's Identity user id
   (e.g. `dotnet user-secrets` or `Development__UserId`) to manage their posts.
-- **Without that opt-in or outside Development**: `AnonymousCurrentUser`. Authoring endpoints (`[RequireCurrentUser]`) return `401`
+- **Enforced** uses the [persisted application identity](docs/bearer.md#phase-3b-identity-resolution) for the validated issuer and subject. Only this identity can author in Enforced mode.
+- **Without an eligible user** the caller is anonymous. Authoring endpoints (`[RequireCurrentUser]`) return `401`
   and drafts are never returned: the API **fails closed**. Only reading published posts works.
 
-The checked-in local launch and VS Code profiles deliberately opt in. Do not use them in deployed environments.
+The HTTP and VS Code profiles supply a user ID. Set `Development:EnableCurrentUser` in `src/ModernBlog.Api/appsettings.Development.json` and restart the API. With `false`, `GET /api/drafts` returns `401` in Disabled and ReportOnly.
 The existing Blazor Helm chart sets `ASPNETCORE_ENVIRONMENT=Development`; do not reuse that setting for an API deployment.
 The opt-ins reduce accidental exposure but are not authentication, and a Development environment is not production-safe.
 
-The client never states who it is (no `authorId` in any request). A later phase will add a JWT-bearer implementation that
-maps the token's issuer/subject to the internal user id; controllers and `PostService` will not change.
+The client never supplies an author ID. See [bearer authentication and identity resolution](docs/bearer.md)
+for Keycloak and Okta setup, rollout modes, migration and acceptance checks. ReportOnly writes real identity records but leaves permissions unchanged.
 
 ### Configuration
 
@@ -92,6 +107,9 @@ maps the token's issuer/subject to the internal user id; controllers and `PostSe
 | `ConnectionStrings:DefaultConnection` | `Data Source=Data/app.db` | Relative to the working directory. Point it at the Web app's SQLite file to share data. |
 | `Database:MigrateOnStartup` | `false` | Applies `BlogDbContext` migrations on start. Off by default so the API does not race the Web app for the migration lock; enabled by the dev launch profile and in tests. |
 | `Development:EnableCurrentUser` | `false` | Explicitly enables the stand-in identity, only in Development. |
+| `Bearer:ProfileTtlSeconds` | 300 | Absolute Valkey TTL. Zero disables caching. |
+| `Bearer:UserInfoTimeoutSeconds` | 3 | UserInfo timeout in seconds, limited to 1–10. |
+| `ConnectionStrings:Valkey` | unset | Optional profile cache connection. |
 | `Development:EnableOpenApi` | `false` | Exposes OpenAPI, only in Development. |
 | `Development:UserId` | unset | Development only; see above. |
 
@@ -122,92 +140,198 @@ unreachable (in the UI and directly against the API) outside Development. See th
 `OpenApiContractTests` fails if the live API drifts from it, and `npm run api:check` fails if the generated TypeScript types drift from it.
 Regenerate after an intentional change: `UPDATE_OPENAPI_SNAPSHOT=1` with that test, then `npm run api:types`.
 
-## Outstanding technical debt
-
-- **No authentication or authorisation yet.** Outside Development all authoring is disabled. The API is not wired into
-  Docker, Helm or CI deployment; do not expose it publicly until the JWT phase lands.
-- **Author bylines deferred.** Posts store only an internal user id and the API deliberately does not expose it (the Blazor
-  UI showed `UserName`, which is often an email). The React UI therefore shows no author. A public author projection (display name)
-  is needed first.
-- **Sanitiser side effects.** HTML is now sanitised in `ModernBlog.Core`, so the Blazor pages also benefit. This
-  strips scripts, event handlers, unsafe URL schemes, forms and `name`/non-Markdown `class`/`style` attributes, and removes raw
-  `<iframe>`/embed HTML from old posts. Heading and footnote anchors work, but every `id` is namespaced with `md-` (e.g.
-  `#md-my-heading`) to prevent DOM clobbering, and in-page `#links` are rewritten to match. Links to ids outside the post
-  content (e.g. `#top`) no longer work.
-- **Schema/connection oddities left untouched** (to preserve data): posts share `app.db` with Identity, and
-  `ConnectionStrings:BlogConnection` (Helm, docker-compose) is never read. This README previously said PostgreSQL, but
-  the app runs on SQLite.
-- **Dependency hygiene.** `dotnet list package --vulnerable --include-transitive` is clean. ASP.NET Core/EF packages are on 10.0.16
-  (fixes GHSA-47j5-f64q-w7xc), the native SQLite engine is pinned to `SQLitePCLRaw.lib.e_sqlite3` 2.1.14 (CVE-2025-6965; a test asserts
-  SQLite >= 3.50.2), and `Microsoft.OpenApi` comes in at the patched 2.13.0. The Docker/CI runtime must also be 10.0.16 or later.
-- **Blazor passkey limit.** Phase 1 reduced the maximum passkeys per account from 100 to 10, following
-  [Microsoft's security advisory](https://github.com/advisories/GHSA-47j5-f64q-w7xc). This
-  affects the existing Blazor app in production: accounts at or above the limit cannot add another passkey until below it;
-  existing passkeys are not deleted.
-- **SQLite limits.** One writer, a single replica, and migrations on startup by whichever app starts first.
-  `DateTimeOffset` ordering is done in memory. The list endpoint has no paging.
-- **Serving the React app is not set up.** In development Vite proxies `/api` (same origin, no CORS). A deployment needs the SPA and API
-  behind one origin (e.g. the gateway) or an explicit CORS policy; there is no Docker/Helm/CI-deploy work for either yet.
-- **Blazor is retained** and still accesses the database directly. Remove it only after parity is signed off (see
-  [docs/FRONTEND_PARITY.md](docs/FRONTEND_PARITY.md)), authentication exists and the deployment is switched over.
-- **Frontend tooling pins.** ESLint is on 9.x (`eslint-plugin-react` does not support 10 yet; npm marks 9.39 as no longer supported), TypeScript
-  on 5.9 (`typescript-eslint` and `openapi-typescript` do not support 6/7 yet), and the e2e Vite servers use `--bypass-lock` because Vite 8
-  refuses two dev servers for one project. Revisit when the ecosystem catches up.
-- **Reserved slugs.** Existing posts stored under `new` or `drafts` are unreachable at `/posts/:slug` in both UIs; they were left untouched.
-- **Capabilities are advisory.** `GET /api/me` and the React route guards only decide what to show; the API enforces access per request.
-- **Container/Helm for the API and the SPA** (images, chart, probes at `/health` and `/health/ready`) are not created; the existing
-  Helm chart still deploys only the Blazor app.
-- `tests/ModernBlog.UnitTests` previously referenced non-existent `Domain`/`Application` projects; it now references
-  `Core` and `Api`.
-
 ## Deployment
 
-Rancher Desktop Envoy gateway
+The React SPA and API ship as two independent releases. Browser requests use one origin.
+Two Gateway API v1 HTTPRoutes share a hostname and listener. The more specific `/api`
+PathPrefix goes to the API unchanged. The root prefix serves the SPA, including direct
+navigation to `/posts/...` and `/auth/callback`. Kubernetes probes reach the containers
+directly on port 8080. No CORS or browser-facing backend URL is required.
 
-helm install modernblog .\helm\modernblog --values .\helm\modernblog\values-dev.yaml -n mb
+The root [Dockerfile](Dockerfile), [Blazor chart](helm/modernblog) and
+[legacy workflow](.github/workflows/build-push-fixed.yml) remain responsible for the
+current site. Keep its namespace, routes, database and image separate until an approved
+cutover. No modern release deploys automatically.
 
-add modernblog.local to hosts file
+### Independent builds
 
-### Upgrading an existing deployment
+Use Docker BuildKit, Helm 3.18+ or 4, .NET 10 and Node 22. Run each block from the indicated
+directory. The API uses the repository root as context to include its Core reference via
+a Dockerfile-specific allowlist. The frontend context is local and excludes environment files.
+Both final images run as non-root, listen on 8080 and contain no SDK or test runtime.
 
+From **src/ModernBlog.Api**
+
+```powershell
+docker build -f Dockerfile -t modernblog-api:phase3d ../..
+helm lint helm
+helm template modernblog-api helm -f ../../deploy/local/api.yaml
+helm package helm --destination $env:TEMP --version 0.1.0-local --app-version phase3d
 ```
-helm upgrade modernblog .\helm\modernblog -n mb
+
+From **src/ModernBlog.Frontend**
+
+```powershell
+docker build -t modernblog-frontend:phase3d .
+helm lint helm
+helm template modernblog-frontend helm -f ../../deploy/local/frontend.yaml
+helm package helm --destination $env:TEMP --version 0.1.0-local --app-version phase3d
 ```
 
-`image.tag` is `latest` with `pullPolicy: Always`, but the pull only happens when a pod is **created**. `helm upgrade` only recreates the pod when the rendered Deployment changes; if nothing in the chart changed, the existing pod keeps running the old image. Force a new pod (and a fresh pull) with:
+For subsequent builds use a fresh tag and override `image.tag` during upgrades. Local
+overlays use `Never` to avoid accidental registry pulls. With Rancher Desktop Moby, use
+the same Docker engine as the Kubernetes node. Check `docker context show`, `docker image ls`
+and `kubectl --context rancher-desktop get nodes -o wide`. With containerd, build directly
+with `nerdctl --namespace k8s.io build` using the same arguments or transfer each image
+using `docker save -o image.tar IMAGE` and `nerdctl --namespace k8s.io load -i image.tar`.
 
+### Runtime settings
+
+See [API values](src/ModernBlog.Api/helm/values.yaml), [frontend values](src/ModernBlog.Frontend/helm/values.yaml)
+and the [OIDC guide](docs/bearer.md). Both charts accept image repository, tag, digest,
+pull policy, pull secrets, resources, Service type/port and optional Gateway name, namespace,
+listener and hostname. A digest takes precedence over the tag. Set the same route parameters
+on both charts. Give each release a distinct DNS-compatible name. The API has one replica,
+Recreate updates and a persistent writable /app/Data directory. The SPA can scale independently.
+
+| Helm setting | Behaviour |
+|---|---|
+| API `environment`, `bearer.mode` | Production defaults to Enforced. Testing permits ReportOnly with an enabled provider or Enforced. No Development, Disabled or impersonation settings in the charts. Disabled remains available in local Development source runs. |
+| `bearer.providers.<name>` | Set enabled, exact HTTPS issuer, audience and required scope. These become `Bearer__Providers__<name>__*`. Empty defaults deny protected access. Use different names for independent OIDC providers. |
+| `bearer.userInfoTimeoutSeconds`, `bearer.profileTtlSeconds` | Optional profile lookup timeout and absolute cache TTL. Neither controls bearer validation. |
+| `valkey.secretName`, `valkey.secretKey` | Existing namespace Secret for `ConnectionStrings__Valkey`. Omit for no cache. Use TLS and credentials in private environments. |
+| `database.file`, `database.storageClass`, `database.size`, `database.existingClaim` | SQLite basename in /app/Data becomes `ConnectionStrings__DefaultConnection`. A supplied claim replaces automatic PVC creation. Backing storage must support SQLite locks, fsGroup 1654 and RWO. |
+| `database.migrateOnStartup` | Maps to `Database__MigrateOnStartup`, off by default. Enable once on a fresh PVC. Follow the offline procedure for a legacy database. |
+| `logging.default`, `logging.identity` | Set the default and ModernBlog.Api.Infrastructure log levels. Debug shows sanitized identity outcomes. Never capture tokens, callback queries or personal claims. |
+| `trustedCAConfigMap` | Optional public PEM trust bundle in ca.crt for the API. Include all required roots. Provide the same trust separately to browsers. Restart the API on trust or Secret changes. |
+| Frontend `oidc` | Empty object for anonymous browsing or exactly `authority`, `clientId` and `scope`. Public values only. Never add client secrets or tokens. |
+
+Production loads `/runtime-config.json` from the chart ConfigMap before initializing the OIDC
+session. NGINX sends no-store and a checksum rolls the pods on upgrades. Reload the page
+to use new settings. The built-in file is `{}`. Unreadable or malformed configuration disables
+sign-in with a generic warning and public browsing remains available. Deployed builds ignore
+Vite OIDC settings. Vite development uses only local variables. The client adds openid once
+and retains PKCE and memory-only tokens. Build arguments and per-environment bundles require
+image rebuilds. Startup templating adds a writable generation step. The mounted JSON approach
+keeps a single immutable image and permits a read-only root filesystem.
+
+### Rancher Desktop acceptance
+
+Use a dedicated namespace in an isolated local cluster. The examples assume the installed
+Traefik Gateway `kube-system/traefik-gateway` has a `web` HTTP listener accepting routes
+from the new namespace on host port 80. Check `kubectl --context rancher-desktop get gateway -A`
+and adjust both local gateway entries if needed. Chrome treats *.localhost as loopback.
+The application origin is `http://modernblog.localhost`. For ordinary DNS names use HTTPS.
+The legacy site keeps its existing hostname.
+
+Build both components as above. From the repository root, with OpenSSL 3, PowerShell,
+Chrome, kubectl and the frontend npm dependencies installed, create the disposable fixture.
+It creates random test credentials in Kubernetes Secrets, a seven-day TLS certificate,
+a Keycloak realm with writer and reader users and a separate password-protected Valkey.
+These services are test infrastructure outside the application charts. Never use these
+settings for a real site. Use a fresh namespace for a new run.
+
+```powershell
+kubectl --context rancher-desktop create namespace modernblog-3d
+$k = @('--context','rancher-desktop','-n','modernblog-3d')
+$h = @('--kube-context','rancher-desktop','-n','modernblog-3d')
+./deploy/local/setup.ps1
+kubectl @k rollout status deploy/test-keycloak --timeout=5m
+kubectl @k rollout status deploy/test-valkey
+kubectl @k port-forward service/test-keycloak 18443:18443
 ```
-kubectl rollout restart deployment/modernblog -n mb
-kubectl rollout status deployment/modernblog -n mb
+
+Leave that process running. In a second shell at the repo root, set the following variables.
+The local testing-only host alias resolves the same issuer DNS name to the Keycloak Service
+inside the pod. Chrome reaches it through the loopback tunnel. The test browser pins only
+the generated certificate's public key. For manual use trust that certificate in a disposable
+browser profile. Do not bypass API certificate checks. Recompute the alias if the Service
+is recreated and restart port-forward after Keycloak replacement.
+
+```powershell
+$k = @('--context','rancher-desktop','-n','modernblog-3d')
+$h = @('--kube-context','rancher-desktop','-n','modernblog-3d')
+$ip = kubectl @k get svc test-keycloak -o jsonpath='{.spec.clusterIP}'
+$aliasValue = "testingHostAliases[0].ip=$ip,testingHostAliases[0].hostnames[0]=id.localhost"
+$api = @('upgrade','--install','modernblog-api','src/ModernBlog.Api/helm') + $h + @('-f','deploy/local/api.yaml','--set-string',$aliasValue,'--wait','--timeout','5m')
+helm @api --set database.migrateOnStartup=true
+# After successful initialization, turn automatic migration back off
+helm @api
+helm upgrade --install modernblog-frontend src/ModernBlog.Frontend/helm @h -f deploy/local/frontend.yaml --wait
+kubectl @k get pods,pvc,httproute
+node deploy/local/acceptance.mjs report
+kubectl @k logs deploy/modernblog-api | Select-String 'modernblog.identity'
+helm @api -f deploy/local/enforced.yaml
+node deploy/local/acceptance.mjs enforced
 ```
 
-The Deployment uses the `Recreate` strategy, so the old pod stops before the new one starts (SQLite on a shared PVC). Expect a short outage during a rollout.
+ReportOnly should return 401 for drafts even after successful login. Check created/resolved,
+UserInfo success, cache miss then hit. Enforced should permit the owner to create and publish,
+hide drafts from the other account, allow anonymous reads and reject missing, invalid and
+expired tokens. The script waits through expiry and clock skew (about two minutes). Keep the
+printed `fixture-...` slug. A changed session may intentionally miss the cache.
 
-### Manual deployment checks
+```powershell
+kubectl @k rollout restart deploy/modernblog-api
+kubectl @k rollout status deploy/modernblog-api
+$slug = Read-Host 'Published fixture slug'
+node deploy/local/acceptance.mjs persisted $slug
+kubectl @k scale deploy/test-valkey --replicas=0
+kubectl @k wait --for=delete pod -l app=test-valkey --timeout=90s
+try { node deploy/local/acceptance.mjs outage } finally { kubectl @k scale deploy/test-valkey --replicas=1 }
+kubectl @k logs deploy/modernblog-api | Select-String 'unavailable|write_failed|userinfo'
+```
 
-1. **Get the digest from the build.** The `Build and Push` GitHub Actions run (build-and-push stage) prints the digest of the image it pushed to `ghcr.io/justinmarkmarshall/modernblog`. Use that digest, not one from a local build or an older run. For example:
+Confirm public read and author unpublish/republish after restart, plus successful authoring
+during cache failure. To test configuration rotation, upgrade the frontend with another
+registered public client ID using `--set oidc.clientId=...`. Check runtime-config.json and the
+unchanged image digest, then restore the original values. To retire the sandbox, stop the tunnel,
+back up any data to keep and delete only the disposable modernblog-3d namespace. Namespace
+deletion destroys the fixture, Secrets and local PVC even with Helm's keep annotation.
 
-   ```
-   sha256:d88f9ad45f7a452e958eb400334a6e8cc17850fcf156c7612db234aabe213ac5
-   ```
+### Release and private RKE2 prerequisites
 
-2. **Compare it with the running pod.**
+[CI](.github/workflows/frontend-ci.yml) tests source, builds both linux/amd64 images, checks
+chart schemas, renders local and production values, and packages both charts. PR jobs upload
+two loadable image archives and two Helm packages to GitHub Actions. Use `docker load -i`
+on each extracted tar. The PR version identifies the tested merge ref. PR jobs never push
+to GHCR. On master the matrix publishes ghcr.io/justinmarkmarshall/modernblog-api and
+modernblog-frontend and matching OCI charts under ghcr.io/justinmarkmarshall/charts.
+The chart version, appVersion and image tag are `0.1.0-commit-<full Git SHA>`. Mutable aliases
+are for discovery only. Use the exact version or an image digest and verify the source revision.
+The separate Blazor workflow continues unchanged. No job runs helm upgrade.
 
-   ```
-   kubectl get pods -n mb -l app.kubernetes.io/name=modernblog
-   kubectl get pod <pod-name> -n mb -o jsonpath='{.status.containerStatuses[*].imageID}{"\n"}'
-   ```
+Before any approved cutover, adapt [API](deploy/production/api.yaml) and
+[SPA](deploy/production/frontend.yaml) examples. Replace placeholder DNS, verify GHCR access
+and pull Secrets, an Envoy Gateway HTTPS listener with matching namespace permissions, DNS
+and trusted certificates, a separate migrated claim, backups and optional Valkey Secret.
+Configure a public Authorization Code client with PKCE S256, exact redirect
+`https://<blog-host>/auth/callback`, logout `https://<blog-host>/` and exact web origin.
+Configure the API audience, scope, subject and UserInfo mappers per [the provider guide](docs/bearer.md).
+The issuer must match discovery and token iss exactly. Confirm discovery, JWKS and UserInfo
+are reachable from the pod, and browser access to the issuer uses that same URL. Internal
+service DNS over HTTP is unsupported. Production cannot use ReportOnly. Stage on Testing first.
 
-   The `imageID` should end with the digest from step 1. If it doesn't, the pod is still running an older image. Check the pod's age (`kubectl get pod`) to confirm it was recreated after the build finished, then run `kubectl rollout restart deployment/modernblog -n mb` and check again.
+Before opening production traffic, compare the rendered frontend authority and API issuer with
+the exact discovery issuer and validated token issuer. Open the HTTPS discovery URL in a
+browser and fetch it again from the API pod's network with the production trust bundle.
+Verify certificate chain, hostname and DNS on both paths, without certificate overrides.
+Check JWKS retrieval and complete a real PKCE login that requires UserInfo. Confirm the
+API logs show successful resolution and enrichment. Local certificate pins, test aliases
+and port forwarding are excluded from the production procedure.
 
-3. **Check the rollout and probes.**
+### Storage, troubleshooting and rollback
 
-   ```
-   kubectl get deployment modernblog -n mb -o jsonpath='{.spec.strategy.type}'   # Recreate
-   kubectl describe pod -n mb -l app.kubernetes.io/name=modernblog                # Startup/Liveness/Readiness -> /health
-   kubectl get pods -n mb                                                         # 0 restarts
-   ```
-
-4. **Check the app.** `/health` should return `200 OK`.
-
-If a pod is stuck on a stale EF Core `__EFMigrationsLock` row, delete that row from the SQLite database on the `modernblog-data` PVC before restarting.
+- Follow [the offline migration and rollback runbook](docs/legacy-author.md) for a consistent
+  SQLite backup, AddExternalIdentities migration, dry run, conflict handling and approved
+  association of the legacy author. Never point the test release at Blazor storage.
+- Check `kubectl describe httproute` for Accepted and ResolvedRefs, matching listeners and
+  namespaces. HTML on API calls indicates misrouting. 503 can mean missing ready endpoints
+  or failed identity persistence. Check PVC events, mount permissions and migration logs.
+  API probes use /health and /health/ready. Frontend probes check index and runtime settings.
+- If login fails, check the issuer, registered callback, audience, scope and sub, then inspect
+  sanitized API outcomes. A Valkey outage should degrade enrichment performance only.
+- Use `helm history` and `helm rollback RELEASE REVISION --wait` with explicit context and
+  namespace for compatible revisions. The API must retain its original PVC. A kept claim can
+  be attached with database.existingClaim after uninstall. Keep writers stopped for schema
+  rollback and restore the verified snapshot. Never delete a live migration lock.

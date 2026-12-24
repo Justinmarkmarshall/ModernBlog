@@ -1,0 +1,14 @@
+image:
+  repository: modernblog-frontend
+  tag: phase3d
+  pullPolicy: Never
+gateway:
+  enabled: true
+  name: traefik-gateway
+  namespace: kube-system
+  listener: web
+  hostname: modernblog.localhost
+oidc:
+  authority: https://id.localhost:18443/realms/modernblog
+  clientId: modernblog-frontend
+  scope: modernblog.api

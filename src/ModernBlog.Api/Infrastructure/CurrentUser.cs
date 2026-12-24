@@ -2,8 +2,7 @@ namespace ModernBlog.Api.Infrastructure;
 
 /// <summary>
 /// Resolves the internal identity of the caller. <see cref="UserId"/> is the value stored in
-/// <c>Post.AuthorId</c>. A later phase will provide an implementation backed by JWT bearer
-/// authentication that maps the token's issuer/subject to this internal id.
+/// <c>Post.AuthorId</c>. Bearer authentication alone supplies no internal user ID.
 /// </summary>
 public interface ICurrentUser
 {
@@ -26,7 +25,7 @@ public sealed class DevelopmentCurrentUser(IConfiguration configuration) : ICurr
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
-/// <summary>Used unless the development identity is enabled: nobody is authenticated.</summary>
+/// <summary>Used when no internal identity is available.</summary>
 public sealed class AnonymousCurrentUser : ICurrentUser
 {
     public bool IsAuthenticated => false;
