@@ -1,0 +1,7 @@
+{{- if eq .Values.bearer.mode "ReportOnly" }}
+{{- $enabled := false }}
+{{- range .Values.bearer.providers }}
+{{- if .enabled }}{{ $enabled = true }}{{ end }}
+{{- end }}
+{{- if not $enabled }}{{ fail "ReportOnly needs an enabled HTTPS provider" }}{{ end }}
+{{- end }}

@@ -1,4 +1,4 @@
-﻿# Bearer rollout and identity resolution
+# Bearer rollout and identity resolution
 
 The API validates interactive access tokens and provisions an internal author on the first
 validated API request. ReportOnly also writes these records. Keep local development identities
@@ -63,7 +63,7 @@ $env:VITE_OIDC_SCOPE = 'modernblog.api'
 npm --prefix src/ModernBlog.Frontend run dev
 ```
 
-Vite embeds these public values at build time. Never use a client secret. Sign in at
+The Vite development server reads these variables on startup. Production uses [runtime JSON](../README.md#runtime-settings). Never use a client secret. Sign in at
 http://localhost:5173 and open Drafts. Only redirect transaction state uses session storage.
 Tokens live in memory and a reload or expiry requires signing in again. Sign out redirects to the provider.
 
@@ -79,6 +79,8 @@ and disable service accounts. Each scheme uses independent discovery and exact i
 Machine identities remain outside this rollout.
 
 ## Phase 3B identity resolution
+
+For legacy ownership, follow the [offline linking procedure](legacy-author.md) before first sign-in.
 
 Apply the `AddExternalIdentities` migration to the API's SQLite database before rollout.
 The API HTTP launch profile already enables `Database:MigrateOnStartup`. For other environments

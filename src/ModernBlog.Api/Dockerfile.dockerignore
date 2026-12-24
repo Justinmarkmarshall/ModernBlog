@@ -1,0 +1,10 @@
+**
+!src/ModernBlog.Api/**/*.cs
+!src/ModernBlog.Api/ModernBlog.Api.csproj
+!src/ModernBlog.Api/appsettings.json
+!src/ModernBlog.Core/**/*.cs
+!src/ModernBlog.Core/ModernBlog.Core.csproj
+**/bin
+**/obj
+**/artifacts
+**/TestResults

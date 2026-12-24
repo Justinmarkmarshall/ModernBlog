@@ -1,0 +1,6 @@
+apiVersion: v2
+name: modernblog-frontend
+description: ModernBlog React SPA with runtime OIDC settings
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

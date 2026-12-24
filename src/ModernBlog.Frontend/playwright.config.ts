@@ -31,8 +31,9 @@ const DEV_UI = 'http://localhost:5174';
 const PROD_UI = 'http://localhost:5175';
 
 // The runner (scripts/e2e.mjs) builds the API first; --no-build stops the two instances racing on the output.
-const apiCommand = `dotnet run --no-build --no-launch-profile --project "${apiProject}"`;
+const apiCommand = `dotnet run -c Release --no-build --no-launch-profile --project "${apiProject}"`;
 const commonApiEnv = {
+  Bearer__Providers__Keycloak__Enabled: 'false',
   ConnectionStrings__DefaultConnection: `Data Source=${database}`,
   Logging__Console__FormatterName: 'simple',
   Logging__LogLevel__Default: 'Warning',
@@ -66,6 +67,7 @@ export default defineConfig({
       env: {
         ...commonApiEnv,
         ASPNETCORE_ENVIRONMENT: 'Development',
+        Bearer__Mode: 'Disabled',
         ASPNETCORE_URLS: DEV_API,
         Database__MigrateOnStartup: 'true',
         Development__EnableCurrentUser: 'true',
@@ -82,6 +84,7 @@ export default defineConfig({
       env: {
         ...commonApiEnv,
         ASPNETCORE_ENVIRONMENT: 'Production',
+        Bearer__Mode: 'Enforced',
         ASPNETCORE_URLS: PROD_API,
         Database__MigrateOnStartup: 'false',
         // Deliberately set: both must be ignored outside Development.

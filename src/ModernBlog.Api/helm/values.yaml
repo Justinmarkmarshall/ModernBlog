@@ -1,0 +1,43 @@
+image:
+  repository: ghcr.io/justinmarkmarshall/modernblog-api
+  tag: "" # defaults to the chart appVersion
+  digest: "" # sha256:... overrides tag
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+replicaCount: 1
+service:
+  type: ClusterIP
+  port: 80
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {cpu: "1", memory: 512Mi}
+# Both routes must share the same hostname and listener.
+gateway:
+  enabled: false
+  name: public-gateway
+  namespace: envoy-gateway-system
+  listener: https
+  hostname: ""
+environment: Production
+bearer:
+  mode: Enforced # ReportOnly
+  profileTtlSeconds: 300
+  userInfoTimeoutSeconds: 3
+  # Map provider names to enabled, issuer, audience and scope. Empty denies authoring.
+  providers: {}
+database:
+  file: app.db # basename within the persistent /app/Data mount
+  migrateOnStartup: false
+  storageClass: "" # empty uses the cluster default
+  size: 1Gi
+  existingClaim: ""
+valkey:
+  secretName: "" # optional Secret containing the StackExchange.Redis connection string
+  secretKey: connection
+logging:
+  default: Information
+  identity: Information
+# Optional public CA bundle (ca.crt) for a private HTTPS issuer.
+trustedCAConfigMap: ""
+# Local split DNS only, never used in Production.
+testingHostAliases: []

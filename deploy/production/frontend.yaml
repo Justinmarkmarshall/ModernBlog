@@ -1,0 +1,12 @@
+gateway:
+  enabled: true
+  name: public-gateway
+  namespace: envoy-gateway-system
+  listener: https
+  hostname: blog.example.invalid
+imagePullSecrets:
+  - name: ghcr-pull
+oidc:
+  authority: https://identity.example.invalid/realms/modernblog
+  clientId: modernblog-frontend
+  scope: modernblog.api

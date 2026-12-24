@@ -6,10 +6,11 @@ it('sends only the in-memory access token and drops it on logout', async () => {
   vi.stubEnv('VITE_OIDC_AUTHORITY', 'https://issuer.example');
   vi.stubEnv('VITE_OIDC_CLIENT_ID', 'spa');
   try {
-    const { session, initializeSession } = await import('./session');
+    const auth = await import('./session');
+    await auth.initializeSession();
+    const { session } = auth;
     expect(session!.settings.disablePKCE).toBe(false);
     expect(session!.settings.response_type).toBe('code');
-    await initializeSession();
     await session!.storeUser(User.fromStorageString(JSON.stringify({
       id_token: 'private-id', access_token: 'private-access', token_type: 'Bearer',
       expires_at: Math.floor(Date.now() / 1000) + 600,

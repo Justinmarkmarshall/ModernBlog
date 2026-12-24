@@ -1,0 +1,22 @@
+image:
+  repository: ghcr.io/justinmarkmarshall/modernblog-frontend
+  tag: "" # defaults to the chart appVersion
+  digest: "" # sha256:... overrides tag
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+replicaCount: 1
+service:
+  type: ClusterIP
+  port: 80
+resources:
+  requests: {cpu: 50m, memory: 16Mi}
+  limits: {cpu: "1", memory: 128Mi}
+# Both routes must share the same hostname and listener.
+gateway:
+  enabled: false
+  name: public-gateway
+  namespace: envoy-gateway-system
+  listener: https
+  hostname: ""
+# Empty means anonymous. Otherwise supply exactly authority, clientId and scope.
+oidc: {}

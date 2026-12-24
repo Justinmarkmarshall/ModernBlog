@@ -34,9 +34,7 @@ export function Layout() {
             <SessionButton />
             {canAuthor && (
               <>
-                <span className="badge badge--dev" title="Authoring is only available in a Development environment">
-                  Development
-                </span>
+                {import.meta.env.DEV && <span className="badge badge--dev">Development</span>}
                 <Link className="button button--primary" to="/posts/new">
                   New post
                 </Link>

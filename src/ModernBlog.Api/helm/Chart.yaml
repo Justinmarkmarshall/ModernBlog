@@ -1,0 +1,6 @@
+apiVersion: v2
+name: modernblog-api
+description: ModernBlog HTTP API and persistent SQLite store
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

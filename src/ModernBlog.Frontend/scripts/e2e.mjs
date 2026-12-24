@@ -15,7 +15,7 @@ import path from 'node:path';
 // Build once up front: the two API instances are started with --no-build so they cannot race on the build output.
 const apiProject = path.resolve(import.meta.dirname, '../../ModernBlog.Api/ModernBlog.Api.csproj');
 console.log('[e2e] building ModernBlog.Api...');
-const build = spawnSync('dotnet', ['build', apiProject, '--nologo', '-v', 'quiet'], { stdio: 'inherit', shell: true });
+const build = spawnSync('dotnet', ['build', apiProject, '-c', 'Release', '--nologo', '-v', 'quiet'], { stdio: 'inherit', shell: true });
 if (build.status !== 0) process.exit(build.status ?? 1);
 
 const runDir = mkdtempSync(path.join(tmpdir(), 'modernblog-e2e-'));

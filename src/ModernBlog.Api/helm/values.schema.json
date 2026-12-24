@@ -1,0 +1,321 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "image",
+    "replicaCount",
+    "imagePullSecrets",
+    "resources",
+    "service",
+    "gateway",
+    "environment",
+    "bearer",
+    "database",
+    "logging",
+    "valkey",
+    "trustedCAConfigMap",
+    "testingHostAliases"
+  ],
+  "properties": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "tag",
+        "digest",
+        "pullPolicy"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "tag": {
+          "type": "string"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^(|sha256:[a-f0-9]{64})$"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "Never",
+            "IfNotPresent"
+          ]
+        }
+      }
+    },
+    "replicaCount": {
+      "const": 1
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^\\S+$"
+          }
+        }
+      }
+    },
+    "resources": {
+      "type": "object"
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "port"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "name",
+        "namespace",
+        "listener",
+        "hostname"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "namespace": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "listener": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "hostname": {
+          "type": "string"
+        }
+      }
+    },
+    "environment": {
+      "enum": [
+        "Testing",
+        "Production"
+      ]
+    },
+    "bearer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "providers",
+        "profileTtlSeconds",
+        "userInfoTimeoutSeconds"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "ReportOnly",
+            "Enforced"
+          ]
+        },
+        "providers": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9-]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "enabled"
+            ],
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "issuer": {
+                "type": "string",
+                "pattern": "^https://[^/?#@\\s]+(/[^?#\\s]*)?$"
+              },
+              "audience": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "scope": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              }
+            },
+            "if": {
+              "properties": {
+                "enabled": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "issuer",
+                "audience",
+                "scope"
+              ]
+            }
+          }
+        },
+        "profileTtlSeconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "userInfoTimeoutSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "migrateOnStartup",
+        "size",
+        "storageClass",
+        "existingClaim"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+        },
+        "migrateOnStartup": {
+          "type": "boolean"
+        },
+        "size": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "storageClass": {
+          "type": "string"
+        },
+        "existingClaim": {
+          "type": "string"
+        }
+      }
+    },
+    "logging": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "default",
+        "identity"
+      ],
+      "properties": {
+        "default": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "identity": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        }
+      }
+    },
+    "valkey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "secretName",
+        "secretKey"
+      ],
+      "properties": {
+        "secretName": {
+          "type": "string"
+        },
+        "secretKey": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        }
+      }
+    },
+    "trustedCAConfigMap": {
+      "type": "string"
+    },
+    "testingHostAliases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ip",
+          "hostnames"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string",
+            "pattern": "^\\S+$"
+          },
+          "hostnames": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\S+$"
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "environment": {
+            "const": "Production"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "bearer": {
+            "properties": {
+              "mode": {
+                "const": "Enforced"
+              }
+            }
+          },
+          "testingHostAliases": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ]
+}

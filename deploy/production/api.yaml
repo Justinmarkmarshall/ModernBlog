@@ -1,0 +1,22 @@
+gateway:
+  enabled: true
+  name: public-gateway
+  namespace: envoy-gateway-system
+  listener: https
+  hostname: blog.example.invalid
+imagePullSecrets:
+  - name: ghcr-pull
+environment: Production
+bearer:
+  mode: Enforced
+  providers:
+    Keycloak:
+      enabled: true
+      issuer: https://identity.example.invalid/realms/modernblog
+      audience: modernblog-api
+      scope: modernblog.api
+valkey:
+  secretName: modernblog-valkey
+database:
+  migrateOnStartup: false
+  existingClaim: modernblog-cutover

@@ -6,6 +6,12 @@ using ModernBlog.Api.Posts;
 using ModernBlog.Core.Markdown;
 using ModernBlog.Core.Persistence;
 
+if (args.Length > 0 && args[0] is "legacy-author" or "migrate-existing")
+{
+    Environment.ExitCode = await LegacyAuthor.RunAsync(args);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.AddBlogAuthentication();
 

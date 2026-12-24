@@ -12,11 +12,13 @@ It only talks to `ModernBlog.Api` over `/api`.
 
 # or by hand, in two terminals
 dotnet run --project src/ModernBlog.Api --launch-profile http
-cd src/ModernBlog.Frontend; npm install; npm run dev        # http://localhost:5173
+cd src/ModernBlog.Frontend; npm ci; npm run dev        # http://localhost:5173
 ```
 
 Vite proxies `/api` to the API (`API_PROXY_TARGET`, default `http://localhost:5280`), so there is no CORS to configure in development.
 To enable local authoring, set `Development:EnableCurrentUser` to `true` in `src/ModernBlog.Api/appsettings.Development.json` and restart the API. The HTTP profile supplies the user ID `dev-user`.
+
+See [container builds and runtime OIDC configuration](../../README.md#deployment). The deployed SPA reads /runtime-config.json before creating the session.
 
 ## Scripts
 
@@ -57,4 +59,4 @@ API (`:5291`) and two Vite servers (`:5174`, `:5175`) against that one throw-awa
 `playwright.config.ts` refuses to run outside the temp folder and never reuses an already-running server.
 
 - `*.dev.spec.ts`: the full authoring workflow in a Development environment.
-- `*.prod.spec.ts`: public browsing, and proof that authoring is unreachable (UI and API) outside Development.
+- `*.prod.spec.ts`: public browsing, and proof that authoring is unreachable (UI and API) for an anonymous caller in Enforced mode.
