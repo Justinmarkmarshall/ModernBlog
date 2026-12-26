@@ -10,7 +10,6 @@ namespace ModernBlog.Api.Infrastructure;
 // Offline operator tool. Never exposed as a controller, configuration switch or login fallback.
 internal static class LegacyAuthor
 {
-    internal const string AuthorId = "20249bd7-96c9-4960-b70b-60fe0380fbf4";
     internal sealed record Verification(string Issuer, string Subject, string LegacyAuthorId, bool Verified);
 
     public static async Task<int> RunAsync(string[] args)
@@ -60,24 +59,33 @@ internal static class LegacyAuthor
         return 1;
     }
 
-    internal static async Task<string> LinkAsync(BlogDbContext db, Verification input, bool apply)
+    internal static string Validate(Verification input)
     {
-        if (!input.Verified || input.LegacyAuthorId != AuthorId ||
+        if (!input.Verified || input.LegacyAuthorId is null || !Guid.TryParse(input.LegacyAuthorId, out _) ||
+            input.LegacyAuthorId != input.LegacyAuthorId.Trim() ||
             !Uri.TryCreate(input.Issuer, UriKind.Absolute, out var issuer) || issuer.Scheme != "https" ||
             issuer.UserInfo.Length + issuer.Fragment.Length + issuer.Query.Length != 0 ||
             input.Issuer.Any(char.IsWhiteSpace) || string.IsNullOrWhiteSpace(input.Subject) ||
             input.Subject != input.Subject.Trim() || input.Subject.Any(char.IsControl))
-            throw new InvalidDataException("Require a verified HTTPS issuer, exact subject and approved legacy ID.");
+            throw new InvalidDataException("Require a verified HTTPS issuer, exact subject and legacy author GUID.");
+
+        // The GUID is a text key. Preserve its original spelling for every lookup and insert.
+        return input.LegacyAuthorId;
+    }
+
+    internal static async Task<string> LinkAsync(BlogDbContext db, Verification input, bool apply)
+    {
+        var authorId = Validate(input);
 
         await using var transaction = await db.Database.BeginTransactionAsync();
         var legacy = await db.Database.SqlQuery<int>(
-            $"SELECT COUNT(*) AS Value FROM AspNetUsers WHERE Id = {AuthorId} COLLATE BINARY").SingleAsync();
+            $"SELECT COUNT(*) AS Value FROM AspNetUsers WHERE Id = {authorId} COLLATE BINARY").SingleAsync();
         if (legacy != 1) throw new InvalidDataException("Legacy account missing or ambiguous.");
-        var posts = await db.Posts.CountAsync(x => x.AuthorId == AuthorId);
+        var posts = await db.Posts.CountAsync(x => x.AuthorId == authorId);
         var links = await db.ExternalIdentities.AsNoTracking().Where(x =>
-            x.ApplicationUserId == AuthorId || (x.Issuer == input.Issuer && x.Subject == input.Subject)).ToListAsync();
-        var exists = await db.ApplicationUsers.AnyAsync(x => x.Id == AuthorId);
-        if (exists && links.Count == 1 && links[0].ApplicationUserId == AuthorId &&
+            x.ApplicationUserId == authorId || (x.Issuer == input.Issuer && x.Subject == input.Subject)).ToListAsync();
+        var exists = await db.ApplicationUsers.AnyAsync(x => x.Id == authorId);
+        if (exists && links.Count == 1 && links[0].ApplicationUserId == authorId &&
             links[0].Issuer == input.Issuer && links[0].Subject == input.Subject)
             return $"Already linked. {posts} posts unchanged.";
         if (exists || links.Count != 0)
@@ -88,7 +96,7 @@ internal static class LegacyAuthor
         db.ExternalIdentities.Add(new ExternalIdentity
         {
             Issuer = input.Issuer, Subject = input.Subject, CreatedAtUtc = now, LastSeenAtUtc = now,
-            User = new ApplicationIdentity { Id = AuthorId, CreatedAtUtc = now, LastSeenAtUtc = now }
+            User = new ApplicationIdentity { Id = authorId, CreatedAtUtc = now, LastSeenAtUtc = now }
         });
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
