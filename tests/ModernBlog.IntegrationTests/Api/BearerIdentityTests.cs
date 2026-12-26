@@ -90,6 +90,11 @@ public sealed partial class BearerTests
         return response.StatusCode;
     }
 
+    // Issuer is the authorization server, and subs are unique per issuer
+    // In this case the Issuer will be the KeyVault modern blog realm
+    // So for example Tokens with Subject 12345 and Email justinmarkark@gmail.com would be unique per IdP
+    // and therefore should resolve to 2 different identities within the application. However, they do not have 
+    // to resolve to different Authors
     [Fact]
     public async Task SameSubjectAndEmail_DifferentIssuers_ResolveDifferentAuthors()
     {
