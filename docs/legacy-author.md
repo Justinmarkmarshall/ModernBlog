@@ -1,7 +1,9 @@
 # Offline author migration
 
 This runbook is for an approved cutover or rehearsal on an isolated copy. It never uses email.
-The single permitted legacy ASP.NET Identity ID is `20249bd7-96c9-4960-b70b-60fe0380fbf4`.
+Supply the approved account's exact `AspNetUsers.Id` as `LegacyAuthorId` in the JSON on stdin.
+It must be a GUID matching exactly one row. Preserve case and formatting. Any matching
+account can be selected, so verify ownership independently of post counts.
 The tool reuses it as the internal application ID. Posts and the legacy Identity tables are
 never updated. Other authors and development-owned posts retain their original IDs.
 
@@ -39,15 +41,19 @@ if ($LASTEXITCODE) { throw 'Backup failed' }
 sqlite3 -readonly $copy 'PRAGMA integrity_check; SELECT COUNT(*) FROM posts;'
 dotnet $dll migrate-existing $copy
 if ($LASTEXITCODE) { throw 'Schema upgrade failed' }
+sqlite3 -readonly $copy 'SELECT Id FROM AspNetUsers; SELECT AuthorId, COUNT(*) FROM posts GROUP BY AuthorId;'
+if ($LASTEXITCODE) { throw 'Account inventory failed' }
+$authorId = Read-Host 'Enter the independently verified AspNetUsers.Id exactly as stored'
 $pair = @{
   Issuer = 'https://fixture.invalid/realms/modernblog'
   Subject = 'test-subject'
-  LegacyAuthorId = '20249bd7-96c9-4960-b70b-60fe0380fbf4'
+  LegacyAuthorId = $authorId
   Verified = $true
 } | ConvertTo-Json -Compress
 $pair | dotnet $dll legacy-author $copy
 if ($LASTEXITCODE) { throw 'Dry run failed' }
-# On this rehearsal copy only
+# Confirm the dry-run count matches the selected author before continuing.
+if ((Read-Host 'Type APPLY to link on this rehearsal copy') -cne 'APPLY') { throw 'Stopped' }
 $pair | dotnet $dll legacy-author $copy --apply
 if ($LASTEXITCODE) { throw 'Apply failed' }
 $pair | dotnet $dll legacy-author $copy --apply
@@ -57,7 +63,7 @@ sqlite3 -readonly $copy 'PRAGMA integrity_check; SELECT COUNT(*) FROM posts; SEL
 The schema step writes pending Core migrations including AddExternalIdentities. The separate
 link dry run opens an existing database read-only. Apply rechecks the pair and legacy account
 inside a SQLite transaction and commits both rows together. Repeating the exact pair reports
-already linked. A mismatched ID, unverified input, unknown legacy account, pre-existing target
+already linked. A missing or malformed ID, unverified input, unknown legacy account, pre-existing target
 user without that link, or conflicting issuer/subject fails without reassignment. Exit codes
 are 0 for success, 1 for a failed check or operation, 2 for usage or missing file.
 
@@ -82,7 +88,7 @@ Record the Blazor replica count, route, release revision, image digest and PVC b
    separate claim. Retain the untouched source as the rollback point.
 3. Mount only the destination claim in the offline migration container. Apply
    `migrate-existing` and verify that `AddExternalIdentities` is recorded. No sign-ins yet.
-4. Use the independently approved **production** Keycloak issuer and subject. Run the
+4. Use the independently approved **production** legacy ID, Keycloak issuer and subject. Run the
    read-only check, review the count, then apply once and confirm the identical repeat
    reports already linked. Stop on any conflict. Check post IDs and ownership again.
 5. Terminate the migration container and unmount its volume. Start one API replica with

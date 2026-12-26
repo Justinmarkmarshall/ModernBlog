@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ModernBlog.IntegrationTests" />
+    <InternalsVisibleTo Include="ModernBlog.UnitTests" />
     <ProjectReference Include="..\ModernBlog.Core\ModernBlog.Core.csproj" />
   </ItemGroup>
 
