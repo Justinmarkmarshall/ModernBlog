@@ -102,6 +102,9 @@ jobs:
         run: |
           set -euo pipefail
           helm lint "$CHART"
+          if [[ "$COMPONENT" == frontend ]]; then
+            node src/ModernBlog.Frontend/scripts/check-helm-oidc.mjs
+          fi
           helm template verify "$CHART" -f "deploy/local/$COMPONENT.yaml" >/dev/null
           helm template verify "$CHART" -f "deploy/production/$COMPONENT.yaml" >/dev/null
           if [[ "$COMPONENT" == api ]]; then

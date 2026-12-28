@@ -19,14 +19,15 @@ it.each([null, [], { clientId: 'app' }, { ...config, clientSecret: 'unexpected' 
 it('loads deployment configuration before creating a session and fails closed on errors', async () => {
   vi.stubEnv('DEV', false);
   vi.stubEnv('VITE_OIDC_CLIENT_ID', 'ignored');
-  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(config))
+  const scope = 'openid modernblog-api';
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ ...config, scope }))
     .mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(new Response('', { status: 404 }))
     .mockResolvedValueOnce(new Response('malformed'));
   vi.stubGlobal('fetch', fetcher);
   await auth.initializeSession();
   expect(fetcher).toHaveBeenCalledWith('/runtime-config.json', expect.objectContaining({ cache: 'no-store' }));
   expect(auth.session?.settings.client_id).toBe('app');
-  expect(auth.session?.settings.scope).toBe('openid blog');
+  expect(auth.session?.settings.scope).toBe(scope);
   await auth.initializeSession();
   expect(auth.session).toBeNull();
   await expect(auth.initializeSession()).rejects.toThrow();

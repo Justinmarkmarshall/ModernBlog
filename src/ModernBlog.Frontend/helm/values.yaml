@@ -19,4 +19,6 @@ gateway:
   listener: https
   hostname: ""
 # Empty means anonymous. Otherwise supply exactly authority, clientId and scope.
+# Separate scopes with one space, e.g. --set-string 'oidc.scope=openid modernblog-api'.
+# Include an API scope. The frontend adds openid if omitted.
 oidc: {}
