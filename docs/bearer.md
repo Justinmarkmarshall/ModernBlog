@@ -18,7 +18,9 @@ The capability response describes the internal user. Signing out in ReportOnly l
 ## Manual Okta configuration
 
 1. Under Applications create an OIDC Single-Page Application with Authorization Code and PKCE (S256).
-   Use a public client without a secret. Disable implicit, client credentials and refresh grants.
+   Use a public client without a secret. Disable implicit and client credentials grants.
+   For reliable silent renewal, enable rotating refresh tokens for the SPA and include
+   `offline_access` in the requested scopes if required by your provider.
    Assign only the test users or group. Copy the client ID.
 2. Register exactly `http://localhost:5173/auth/callback` for sign-in and `http://localhost:5173/`
    for sign-out. Add the origin `http://localhost:5173` under Security → API → Trusted Origins
@@ -65,7 +67,10 @@ npm --prefix src/ModernBlog.Frontend run dev
 
 The Vite development server reads these variables on startup. Production uses [runtime JSON](../README.md#runtime-settings). Never use a client secret. Sign in at
 http://localhost:5173 and open Drafts. Only redirect transaction state uses session storage.
-Tokens live in memory and a reload or expiry requires signing in again. Sign out redirects to the provider.
+Tokens live in memory. The SPA renews the access token one minute before expiry.
+Without a refresh token it tries the same callback in a hidden frame, which requires
+the provider to allow framing and the browser to send the provider session cookie.
+A reload or expiry after failed renewal requires signing in again. Sign out redirects to the provider.
 
 Observe meter `ModernBlog.Authentication`, counter `modernblog.authentication.attempts`
 with mode, result and reason tags using a .NET metrics listener. Failures also log Mode and Reason.
